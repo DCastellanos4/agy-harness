@@ -1,4 +1,5 @@
 import { CliReplAdapter } from "./adapters/inbound/cli-repl-adapter.js";
+import { EmailAdapter } from "./adapters/inbound/email/email-adapter.js";
 import { TelegramAdapter } from "./adapters/inbound/telegram/telegram-adapter.js";
 import { AntigravityCliAdapter } from "./adapters/outbound/antigravity/antigravity-cli-adapter.js";
 import { EnvAllowlistPolicy } from "./adapters/outbound/auth/env-allowlist-policy.js";
@@ -34,11 +35,27 @@ async function main(): Promise<void> {
       }),
     );
   }
+  if (config.emailAddress && config.emailAppPassword) {
+    channels.push(
+      new EmailAdapter({
+        address: config.emailAddress,
+        appPassword: config.emailAppPassword,
+        imapHost: config.emailImapHost,
+        imapPort: config.emailImapPort,
+        smtpHost: config.emailSmtpHost,
+        smtpPort: config.emailSmtpPort,
+        subjectPrefix: config.emailSubjectPrefix,
+        pollIntervalMs: config.emailPollIntervalMs,
+        attachmentsDir: config.attachmentsDir,
+        logger,
+      }),
+    );
+  }
 
   if (channels.length === 0) {
     releasePidLock();
     throw new Error(
-      "No channels enabled. Provide TELEGRAM_BOT_TOKEN (for daemon/remote mode) or run interactively with ENABLE_CLI_REPL=true.",
+      "No channels enabled. Provide TELEGRAM_BOT_TOKEN or EMAIL_ADDRESS/EMAIL_APP_PASSWORD, or run interactively with ENABLE_CLI_REPL=true.",
     );
   }
 
@@ -53,6 +70,7 @@ async function main(): Promise<void> {
     fallbackOwnerWorkspaceDir: config.defaultWorkspaceDir,
     fallbackOwnerDefaultMode: config.defaultExecutionMode,
     telegramAllowedIds: config.telegramAllowlist,
+    gmailAllowedAddresses: config.gmailAllowlist,
   });
 
   const harness = new HarnessService({

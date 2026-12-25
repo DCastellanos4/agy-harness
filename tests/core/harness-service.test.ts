@@ -417,4 +417,49 @@ describe("HarnessService", () => {
       await fs.rm(rootDir, { recursive: true, force: true });
     }
   });
+
+  it("preserves gmail metadata (to, subject, references) when replying on the email channel", async () => {
+    const gmail = new MemoryChannel("gmail");
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run() {
+        return { conversationId: "conv-mail-1", text: "Email reply body" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [gmail],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage({
+      id: "<m1@gmail.com>",
+      target: {
+        channel: "gmail",
+        threadId: "m1@gmail.com",
+        replyToMessageId: "<m1@gmail.com>",
+        metadata: {
+          to: "david@example.com",
+          subject: "Server health",
+          references: "<m1@gmail.com>",
+        },
+      },
+      senderId: "david@example.com",
+      text: "Check status",
+      receivedAt: new Date("2026-01-01T00:00:00Z"),
+    });
+
+    expect(gmail.sent).toHaveLength(1);
+    expect(gmail.sent[0]?.target.metadata).toEqual({
+      to: "david@example.com",
+      subject: "Server health",
+      references: "<m1@gmail.com>",
+    });
+    expect(gmail.sent[0]?.target.replyToMessageId).toBe("<m1@gmail.com>");
+    expect(gmail.sent[0]?.message.text).toBe("Email reply body");
+  });
 });

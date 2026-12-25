@@ -6,9 +6,11 @@ import { chunkTelegramMessage } from "../../src/adapters/inbound/telegram/chunki
 import {
   formatTelegramThreadId,
   parseTelegramThreadId,
+} from "../../src/adapters/inbound/telegram/telegram-adapter.js";
+import {
   pruneOldAttachments,
   sanitizeAttachmentName,
-} from "../../src/adapters/inbound/telegram/telegram-adapter.js";
+} from "../../src/adapters/inbound/shared/attachments.js";
 
 describe("Telegram helpers", () => {
   it("splits long messages into chunks under max length", () => {

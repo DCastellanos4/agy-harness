@@ -30,6 +30,15 @@ export interface AppConfig {
   readonly enableCliRepl: boolean;
   readonly telegramBotToken?: string;
   readonly telegramAllowlist: readonly string[];
+  readonly emailAddress?: string;
+  readonly emailAppPassword?: string;
+  readonly emailImapHost: string;
+  readonly emailImapPort: number;
+  readonly emailSmtpHost: string;
+  readonly emailSmtpPort: number;
+  readonly emailSubjectPrefix?: string;
+  readonly emailPollIntervalMs: number;
+  readonly gmailAllowlist: readonly string[];
 }
 
 const VALID_EFFORTS = new Set<ReasoningEffort>(["low", "medium", "high", "xhigh", "max"]);
@@ -120,6 +129,10 @@ export function loadConfig(
       : undefined;
 
   const daemonMode = argv.includes("--daemon") || parseBool(env.DAEMON_MODE, false);
+  const emailAddress = (env.EMAIL_ADDRESS ?? env.GMAIL_ADDRESS)?.trim() || undefined;
+  const emailAppPassword =
+    (env.EMAIL_APP_PASSWORD ?? env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, "") || undefined;
+  const emailSubjectPrefix = env.EMAIL_SUBJECT_PREFIX?.trim() || undefined;
 
   return {
     projectRoot,
@@ -142,6 +155,15 @@ export function loadConfig(
       ? { telegramBotToken: env.TELEGRAM_BOT_TOKEN.trim() }
       : {}),
     telegramAllowlist: parseCsv(env.ALLOWLIST_TELEGRAM),
+    ...(emailAddress ? { emailAddress } : {}),
+    ...(emailAppPassword ? { emailAppPassword } : {}),
+    emailImapHost: env.EMAIL_IMAP_HOST?.trim() || "imap.gmail.com",
+    emailImapPort: parseNonNegativeInt(env.EMAIL_IMAP_PORT, 993),
+    emailSmtpHost: env.EMAIL_SMTP_HOST?.trim() || "smtp.gmail.com",
+    emailSmtpPort: parseNonNegativeInt(env.EMAIL_SMTP_PORT, 465),
+    ...(emailSubjectPrefix ? { emailSubjectPrefix } : {}),
+    emailPollIntervalMs: parseNonNegativeInt(env.EMAIL_POLL_INTERVAL_MS, 20_000),
+    gmailAllowlist: parseCsv(env.ALLOWLIST_GMAIL ?? env.ALLOWLIST_EMAIL),
   };
 }
 
