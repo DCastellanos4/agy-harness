@@ -1,0 +1,420 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { createSilentLogger } from "../../src/adapters/outbound/logging/structured-logger.js";
+import { HarnessService } from "../../src/core/app/harness-service.js";
+import type { Principal } from "../../src/core/domain/auth.js";
+import { AgentSessionUnrecoverableError } from "../../src/core/domain/errors.js";
+import type { IncomingMessage, OutgoingMessage, ReplyTarget } from "../../src/core/domain/message.js";
+import { EXECUTION_MODES, type SessionRecord } from "../../src/core/domain/session.js";
+import type { AgentPort, AgentRunInput, AgentRunOutput } from "../../src/core/ports/agent-port.js";
+import type { AuthPolicyPort } from "../../src/core/ports/auth-port.js";
+import type { ChannelPort, MessageHandler } from "../../src/core/ports/channel-port.js";
+import type { SessionStorePort } from "../../src/core/ports/session-store-port.js";
+
+class MemoryChannel implements ChannelPort {
+  readonly sent: Array<{ target: ReplyTarget; message: OutgoingMessage }> = [];
+  typingCalls = 0;
+
+  constructor(readonly id: string) {}
+
+  async start(_onMessage: MessageHandler): Promise<void> {}
+  async stop(): Promise<void> {}
+  async sendTyping(_target: ReplyTarget): Promise<void> {
+    this.typingCalls += 1;
+  }
+  async sendMessage(target: ReplyTarget, message: OutgoingMessage): Promise<void> {
+    this.sent.push({ target, message });
+  }
+}
+
+class MemorySessionStore implements SessionStorePort {
+  private readonly records = new Map<string, SessionRecord>();
+
+  async get(threadKey: string): Promise<SessionRecord | null> {
+    return this.records.get(threadKey) ?? null;
+  }
+  async save(record: SessionRecord): Promise<void> {
+    this.records.set(record.threadKey, record);
+  }
+  async delete(threadKey: string): Promise<void> {
+    this.records.delete(threadKey);
+  }
+  async list(): Promise<readonly SessionRecord[]> {
+    return Array.from(this.records.values());
+  }
+}
+
+const OWNER_PRINCIPAL: Principal = {
+  id: "owner",
+  workspaceDir: "/repo/owner",
+  allowedModes: EXECUTION_MODES,
+};
+
+const ALLOW_ALL_OWNER: AuthPolicyPort = {
+  authorize: () => OWNER_PRINCIPAL,
+};
+
+function makeMessage(
+  channel: string,
+  threadId: string,
+  senderId: string,
+  text: string,
+): IncomingMessage {
+  return {
+    id: "msg-1",
+    target: { channel, threadId, replyToMessageId: "msg-1" },
+    senderId,
+    text,
+    receivedAt: new Date("2026-01-01T00:00:00Z"),
+  };
+}
+
+describe("HarnessService", () => {
+  it("rejects unauthorized senders without calling the agent", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const calls: AgentRunInput[] = [];
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        calls.push(input);
+        return { conversationId: "conv-1", text: "ok" };
+      },
+    };
+    const authPolicy: AuthPolicyPort = {
+      authorize: (msg) => (msg.senderId === "allowed-user" ? OWNER_PRINCIPAL : null),
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "chat-1", "intruder", "delete all files"));
+    expect(calls).toHaveLength(0);
+    expect(telegram.sent).toHaveLength(0);
+  });
+
+  it("replies strictly on the originating channel and thread and preserves conversationId", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const discord = new MemoryChannel("discord");
+    const seenInputs: AgentRunInput[] = [];
+
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input): Promise<AgentRunOutput> {
+        seenInputs.push(input);
+        return {
+          conversationId: input.conversationId ?? "conv-tg-1",
+          text: `Echo: ${input.prompt}`,
+        };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram, discord],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "42:7", "u1", "hello"));
+    await harness.handleMessage(makeMessage("telegram", "42:7", "u1", "follow up"));
+
+    expect(discord.sent).toHaveLength(0);
+    expect(telegram.sent).toHaveLength(2);
+    expect(telegram.sent[0]?.target.threadId).toBe("42:7");
+    expect(telegram.sent[1]?.message.text).toBe("Echo: follow up");
+    expect(seenInputs[0]?.conversationId).toBeUndefined();
+    expect(seenInputs[1]?.conversationId).toBe("conv-tg-1");
+  });
+
+  it("switches executionMode via /mode yolo and preserves it across /new", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const seenModes: string[] = [];
+
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        seenModes.push(input.executionMode);
+        return { conversationId: `conv-${seenModes.length}`, text: "done" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "chat-9", "u1", "/mode yolo"));
+    await harness.handleMessage(makeMessage("telegram", "chat-9", "u1", "run build"));
+    await harness.handleMessage(makeMessage("telegram", "chat-9", "u1", "/new"));
+    await harness.handleMessage(makeMessage("telegram", "chat-9", "u1", "second task"));
+
+    expect(telegram.sent[0]?.message.text).toContain("--dangerously-skip-permissions");
+    expect(seenModes).toEqual(["bypass", "bypass"]);
+  });
+
+  it("explains blocked headless permissions clearly when deniedActions occur", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run() {
+        return {
+          conversationId: "conv-denied",
+          text: "",
+          deniedActions: [{ action: "command", displayName: "RunCommand" }],
+        };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "chat-3", "u1", "what CPU is this?"));
+
+    expect(telegram.sent[0]?.message.text).toContain("RunCommand (command)");
+    expect(telegram.sent[0]?.message.text).toContain("/mode yolo");
+  });
+
+  it("isolates principals, enforces allowedModes, and blocks cross-user /session attach", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const store = new MemorySessionStore();
+    const guestPrincipal: Principal = {
+      id: "guest",
+      workspaceDir: "/repo/guest",
+      allowedModes: ["plan", "accept-edits"],
+      defaultMode: "plan",
+    };
+
+    const authPolicy: AuthPolicyPort = {
+      authorize: (msg) => (msg.senderId === "u-owner" ? OWNER_PRINCIPAL : guestPrincipal),
+    };
+
+    const seenWorkspaces: string[] = [];
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        seenWorkspaces.push(input.workspaceDir);
+        return { conversationId: `conv-${input.workspaceDir}`, text: "ok" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: store,
+      authPolicy,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "shared-chat", "u-owner", "hi"));
+    await harness.handleMessage(makeMessage("telegram", "shared-chat", "u-guest", "/mode yolo"));
+    await harness.handleMessage(
+      makeMessage("telegram", "shared-chat", "u-guest", "/session conv-/repo/owner"),
+    );
+    await harness.handleMessage(makeMessage("telegram", "shared-chat", "u-guest", "hi"));
+
+    expect(telegram.sent[1]?.message.text).toContain("not permitted");
+    expect(telegram.sent[2]?.message.text).toContain("Access denied");
+    expect(seenWorkspaces).toEqual(["/repo/owner", "/repo/guest"]);
+  });
+
+  it("recovers automatically when an existing session is unrecoverable", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const store = new MemorySessionStore();
+    await store.save({
+      threadKey: "owner:telegram:chat-5",
+      ownerId: "owner",
+      conversationId: "stale-conv",
+      executionMode: "accept-edits",
+      workspaceDir: "/repo/owner",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+
+    const attempts: Array<string | undefined> = [];
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        attempts.push(input.conversationId);
+        if (input.conversationId === "stale-conv") {
+          throw new AgentSessionUnrecoverableError("conversation not found");
+        }
+        return { conversationId: "fresh-conv", text: "recovered answer" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: store,
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "chat-5", "u1", "hi again"));
+
+    expect(attempts).toEqual(["stale-conv", undefined]);
+    expect(telegram.sent[0]?.message.text).toContain("recovered answer");
+    expect((await store.get("owner:telegram:chat-5"))?.conversationId).toBe("fresh-conv");
+  });
+
+  it("aborts an active run when /cancel arrives", async () => {
+    const telegram = new MemoryChannel("telegram");
+    let aborted = false;
+
+    const agent: AgentPort = {
+      name: "mock-agy",
+      run(input) {
+        return new Promise((_resolve, reject) => {
+          input.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new Error("aborted"));
+          });
+        });
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    const inFlight = harness.handleMessage(makeMessage("telegram", "chat-7", "u1", "long task"));
+    await new Promise((r) => setTimeout(r, 10));
+    await harness.handleMessage(makeMessage("telegram", "chat-7", "u1", "/cancel"));
+    await inFlight;
+
+    expect(aborted).toBe(true);
+    expect(telegram.sent.some((item) => item.message.text.includes("Cancelling"))).toBe(true);
+  });
+
+  it("supports /model and sandboxed /workspace commands", async () => {
+    const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-ws-"));
+    const subDir = path.join(rootDir, "subproject");
+    await fs.mkdir(subDir, { recursive: true });
+
+    try {
+      const telegram = new MemoryChannel("telegram");
+      const store = new MemorySessionStore();
+      const seenInputs: AgentRunInput[] = [];
+      const scopedPrincipal: Principal = {
+        id: "owner",
+        workspaceDir: rootDir,
+        allowedWorkspaces: [rootDir],
+        allowedModes: EXECUTION_MODES,
+      };
+
+      const agent: AgentPort = {
+        name: "mock-agy",
+        async run(input) {
+          seenInputs.push(input);
+          return { conversationId: `conv-${seenInputs.length}`, text: "ok" };
+        },
+      };
+
+      const harness = new HarnessService({
+        channels: [telegram],
+        agent,
+        sessionStore: store,
+        authPolicy: { authorize: () => scopedPrincipal },
+        defaultExecutionMode: "accept-edits",
+        logger: createSilentLogger(),
+      });
+
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "/model gemini-4-argon-high"));
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "first"));
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "/workspace ../outside"));
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "/workspace subproject"));
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "second"));
+
+      expect(telegram.sent[2]?.message.text).toContain("Access denied");
+      expect(telegram.sent[3]?.message.text).toContain("Workspace switched");
+      expect(seenInputs[0]?.model).toBe("gemini-4-argon-high");
+      expect(seenInputs[1]?.workspaceDir).toBe(subDir);
+      expect(seenInputs[1]?.conversationId).toBeUndefined();
+    } finally {
+      await fs.rm(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("retries channel start on transient failure and delivers outbound [[send_file:...]] attachments", async () => {
+    const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-out-"));
+    const artifact = path.join(rootDir, "chart.png");
+    await fs.writeFile(artifact, "pngdata", "utf8");
+
+    try {
+      let startAttempts = 0;
+      const flakyTelegram = new (class extends MemoryChannel {
+        override async start(onMessage: MessageHandler): Promise<void> {
+          startAttempts += 1;
+          if (startAttempts === 1) {
+            throw new Error("ECONNRESET");
+          }
+          await super.start(onMessage);
+        }
+      })("telegram");
+
+      const agent: AgentPort = {
+        name: "mock-agy",
+        async run() {
+          return {
+            conversationId: "conv-att",
+            text: `Generated chart.\n[[send_file:${artifact}]]`,
+          };
+        },
+      };
+
+      const harness = new HarnessService({
+        channels: [flakyTelegram],
+        agent,
+        sessionStore: new MemorySessionStore(),
+        authPolicy: {
+          authorize: () => ({
+            id: "owner",
+            workspaceDir: rootDir,
+            allowedWorkspaces: [rootDir],
+            allowedModes: EXECUTION_MODES,
+          }),
+        },
+        defaultExecutionMode: "accept-edits",
+        startRetries: 2,
+        startRetryDelayMs: 5,
+        logger: createSilentLogger(),
+      });
+
+      await harness.start();
+      await harness.handleMessage(makeMessage("telegram", "c2", "u1", "send chart"));
+
+      expect(startAttempts).toBe(2);
+      expect(flakyTelegram.sent[0]?.message.text).toBe("Generated chart.");
+      expect(flakyTelegram.sent[0]?.message.attachments).toEqual([{ path: artifact }]);
+    } finally {
+      await fs.rm(rootDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -1,0 +1,23 @@
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadConfig, resolveProjectRoot } from "../../src/bootstrap/config.js";
+
+describe("loadConfig CLI flags", () => {
+  it("enables bypass mode with --yolo, --bypass, or --dangerously-skip-permissions", () => {
+    expect(loadConfig({}, ["--yolo"]).defaultExecutionMode).toBe("bypass");
+    expect(loadConfig({}, ["--bypass"]).defaultExecutionMode).toBe("bypass");
+    expect(loadConfig({}, ["--dangerously-skip-permissions"]).defaultExecutionMode).toBe("bypass");
+  });
+
+  it("disables CLI REPL automatically when --daemon is passed", () => {
+    const cfg = loadConfig({ ENABLE_CLI_REPL: "true" }, ["--daemon"]);
+    expect(cfg.daemonMode).toBe(true);
+    expect(cfg.enableCliRepl).toBe(false);
+  });
+
+  it("resolves project paths relative to repo root rather than process.cwd()", () => {
+    const cfg = loadConfig({});
+    expect(cfg.projectRoot).toBe(resolveProjectRoot());
+    expect(cfg.sessionStorePath).toBe(path.join(cfg.projectRoot, "data", "sessions.json"));
+  });
+});

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "owner",
+    "workspaceDir": "C:/path/to/your/workspace",
+    "allowedWorkspaces": [
+      "C:/path/to/your/workspace",
+      "C:/path/to/your/other-project"
+    ],
+    "allowedModes": ["accept-edits", "auto", "plan", "bypass"],
+    "defaultMode": "accept-edits",
+    "channels": {
+      "telegram": ["123456789"]
+    }
+  },
+  {
+    "id": "guest-dev",
+    "workspaceDir": "C:/path/to/guest-sandbox",
+    "allowedModes": ["plan", "accept-edits"],
+    "defaultMode": "plan",
+    "agyHome": "C:/path/to/isolated-agy-home",
+    "channels": {
+      "telegram": ["987654321"]
+    }
+  }
+]

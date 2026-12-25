@@ -1,0 +1,36 @@
+{
+  "name": "agy-harness-tbd",
+  "version": "0.1.0",
+  "description": "Lightweight hexagonal AI agent harness for Google Antigravity (agy) with bidirectional channel adapters.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "start:yolo": "node dist/main.js --yolo",
+    "start:daemon": "node dist/main.js --daemon",
+    "start:daemon-yolo": "node dist/main.js --daemon --yolo",
+    "doctor": "tsx src/cli/doctor.ts",
+    "daemon:install": "npm run build && tsx src/cli/daemon.ts install",
+    "daemon:uninstall": "tsx src/cli/daemon.ts uninstall",
+    "daemon:start": "tsx src/cli/daemon.ts start",
+    "daemon:stop": "tsx src/cli/daemon.ts stop",
+    "daemon:status": "tsx src/cli/daemon.ts status",
+    "daemon:logs": "tsx src/cli/daemon.ts logs",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "grammy": "^1.48.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
