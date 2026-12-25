@@ -166,8 +166,9 @@ export class HarnessService {
       }
 
       const existing = await this.options.sessionStore.get(threadKey);
+      const preferredMode = await this.options.sessionStore.getPreferredMode?.(principal.id);
       const executionMode = resolveEffectiveMode(
-        existing?.executionMode,
+        existing?.executionMode ?? preferredMode ?? undefined,
         principal,
         this.options.defaultExecutionMode,
       );

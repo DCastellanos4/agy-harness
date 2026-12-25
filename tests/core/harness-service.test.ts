@@ -7,7 +7,7 @@ import { HarnessService } from "../../src/core/app/harness-service.js";
 import type { Principal } from "../../src/core/domain/auth.js";
 import { AgentSessionUnrecoverableError } from "../../src/core/domain/errors.js";
 import type { IncomingMessage, OutgoingMessage, ReplyTarget } from "../../src/core/domain/message.js";
-import { EXECUTION_MODES, type SessionRecord } from "../../src/core/domain/session.js";
+import { EXECUTION_MODES, type ExecutionMode, type SessionRecord } from "../../src/core/domain/session.js";
 import type { AgentPort, AgentRunInput, AgentRunOutput } from "../../src/core/ports/agent-port.js";
 import type { AuthPolicyPort } from "../../src/core/ports/auth-port.js";
 import type { ChannelPort, MessageHandler } from "../../src/core/ports/channel-port.js";
@@ -31,6 +31,7 @@ class MemoryChannel implements ChannelPort {
 
 class MemorySessionStore implements SessionStorePort {
   private readonly records = new Map<string, SessionRecord>();
+  private readonly preferredModes = new Map<string, ExecutionMode>();
 
   async get(threadKey: string): Promise<SessionRecord | null> {
     return this.records.get(threadKey) ?? null;
@@ -43,6 +44,12 @@ class MemorySessionStore implements SessionStorePort {
   }
   async list(): Promise<readonly SessionRecord[]> {
     return Array.from(this.records.values());
+  }
+  async getPreferredMode(ownerId: string): Promise<ExecutionMode | null> {
+    return this.preferredModes.get(ownerId) ?? null;
+  }
+  async setPreferredMode(ownerId: string, mode: ExecutionMode): Promise<void> {
+    this.preferredModes.set(ownerId, mode);
   }
 }
 
@@ -461,5 +468,46 @@ describe("HarnessService", () => {
     });
     expect(gmail.sent[0]?.target.replyToMessageId).toBe("<m1@gmail.com>");
     expect(gmail.sent[0]?.message.text).toBe("Email reply body");
+  });
+
+  it("remembers /mode per user across brand-new email threads without affecting other tenants", async () => {
+    const gmail = new MemoryChannel("gmail");
+    const store = new MemorySessionStore();
+    const seen: Array<{ workspaceDir: string; mode: string }> = [];
+
+    const guestPrincipal: Principal = {
+      id: "araceli",
+      workspaceDir: "/repo/araceli",
+      allowedModes: ["plan", "accept-edits"],
+      defaultMode: "accept-edits",
+    };
+
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        seen.push({ workspaceDir: input.workspaceDir, mode: input.executionMode });
+        return { conversationId: `conv-${seen.length}`, text: "ok" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [gmail],
+      agent,
+      sessionStore: store,
+      authPolicy: {
+        authorize: (m) => (m.senderId === "david@example.com" ? OWNER_PRINCIPAL : guestPrincipal),
+      },
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("gmail", "thread-1", "david@example.com", "/mode yolo"));
+    await harness.handleMessage(makeMessage("gmail", "thread-2", "david@example.com", "new email"));
+    await harness.handleMessage(makeMessage("gmail", "thread-3", "araceli@example.com", "hi"));
+
+    expect(seen).toEqual([
+      { workspaceDir: "/repo/owner", mode: "bypass" },
+      { workspaceDir: "/repo/araceli", mode: "accept-edits" },
+    ]);
   });
 });

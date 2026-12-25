@@ -65,8 +65,9 @@ export function normalizeReplySubject(subject: string): string {
   return /^re:/i.test(trimmed) ? trimmed : `Re: ${trimmed}`;
 }
 
-/** Computes a deterministic thread ID from the root Message-ID of an email conversation. */
+/** Computes a deterministic thread ID from Gmail's native threadId or root Message-ID. */
 export function resolveEmailThreadCoordinates(input: {
+  readonly nativeThreadId?: string;
   readonly messageId?: string;
   readonly inReplyTo?: string;
   readonly references?: readonly string[];
@@ -75,7 +76,8 @@ export function resolveEmailThreadCoordinates(input: {
   const msgId = input.messageId?.trim() || "";
   const inReplyTo = input.inReplyTo?.trim() || "";
 
-  const rootId = refs[0] || inReplyTo || msgId || `thread-${Date.now()}`;
+  const native = input.nativeThreadId?.trim();
+  const rootId = native ? `gm-${native}` : refs[0] || inReplyTo || msgId || `thread-${Date.now()}`;
   const cleanRoot = rootId.replace(/^<|>$/g, "");
 
   const chain = [...refs];

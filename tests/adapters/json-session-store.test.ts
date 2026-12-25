@@ -36,7 +36,36 @@ describe("JsonSessionStore", () => {
     expect(loaded?.executionMode).toBe("bypass");
     expect(loaded?.ownerId).toBe("owner");
 
-    await store2.delete("owner:telegram:100");
-    expect(await store2.list()).toHaveLength(0);
+    await store2.setPreferredMode("david", "bypass");
+    const store3 = new JsonSessionStore(storePath);
+    expect(await store3.getPreferredMode("david")).toBe("bypass");
+    expect(await store3.getPreferredMode("araceli")).toBeNull();
+
+    await store3.delete("owner:telegram:100");
+    expect(await store3.list()).toHaveLength(0);
+  });
+
+  it("loads legacy array-format sessions.json files without errors", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-legacy-"));
+    tempDirs.push(dir);
+    const storePath = path.join(dir, "sessions.json");
+
+    await fs.writeFile(
+      storePath,
+      JSON.stringify([
+        {
+          threadKey: "owner:telegram:1",
+          conversationId: "legacy-1",
+          executionMode: "accept-edits",
+          workspaceDir: "/repo",
+        },
+      ]),
+      "utf8",
+    );
+
+    const store = new JsonSessionStore(storePath);
+    const loaded = await store.get("owner:telegram:1");
+    expect(loaded?.conversationId).toBe("legacy-1");
+    expect(loaded?.ownerId).toBe("owner");
   });
 });

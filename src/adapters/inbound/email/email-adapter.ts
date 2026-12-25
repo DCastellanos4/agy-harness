@@ -230,10 +230,18 @@ export class EmailAdapter implements ChannelPort {
         return;
       }
 
-      const rawEmails: Array<{ uid: number; source: Buffer }> = [];
-      for await (const fetched of client.fetch(uids, { uid: true, source: true }, { uid: true })) {
+      const rawEmails: Array<{ uid: number; source: Buffer; nativeThreadId?: string }> = [];
+      for await (const fetched of client.fetch(
+        uids,
+        { uid: true, source: true, threadId: true },
+        { uid: true },
+      )) {
         if (fetched.source) {
-          rawEmails.push({ uid: fetched.uid, source: fetched.source });
+          rawEmails.push({
+            uid: fetched.uid,
+            source: fetched.source,
+            nativeThreadId: fetched.threadId,
+          });
         }
       }
 
@@ -250,7 +258,7 @@ export class EmailAdapter implements ChannelPort {
         // Mark seen immediately so slow agent turns never trigger duplicate runs.
         await client.messageFlagsAdd([item.uid], ["\\Seen"], { uid: true });
 
-        const incoming = await this.buildIncomingMessage(parsed);
+        const incoming = await this.buildIncomingMessage(parsed, item.nativeThreadId);
         if (incoming) {
           pendingMessages.push(incoming);
         }
@@ -272,6 +280,7 @@ export class EmailAdapter implements ChannelPort {
 
   private async buildIncomingMessage(
     parsed: Awaited<ReturnType<typeof simpleParser>>,
+    nativeThreadId?: string,
   ): Promise<IncomingMessage | null> {
     const senderAddress = parsed.from?.value?.[0]?.address?.trim().toLowerCase() ?? "";
     const senderName = parsed.from?.value?.[0]?.name?.trim() ?? "";
@@ -315,6 +324,7 @@ export class EmailAdapter implements ChannelPort {
         ? parsed.references.split(/\s+/)
         : [];
     const { threadId, referencesHeader } = resolveEmailThreadCoordinates({
+      nativeThreadId,
       messageId,
       inReplyTo: parsed.inReplyTo,
       references: rawRefs,

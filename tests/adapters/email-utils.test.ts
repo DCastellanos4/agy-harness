@@ -53,5 +53,11 @@ describe("email-utils", () => {
     expect(reply.threadId).toBe("msg-1@mail.gmail.com");
     expect(reply.referencesHeader).toContain("<msg-1@mail.gmail.com>");
     expect(reply.referencesHeader).toContain("<msg-3@mail.gmail.com>");
+
+    const gmailNative = resolveEmailThreadCoordinates({
+      nativeThreadId: "1823456789012345",
+      messageId: "<msg-99@mail.gmail.com>",
+    });
+    expect(gmailNative.threadId).toBe("gm-1823456789012345");
   });
 });

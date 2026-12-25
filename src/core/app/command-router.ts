@@ -58,7 +58,8 @@ export async function handleHarnessCommand(
 
   if (command === "/status") {
     const existing = await ctx.sessionStore.get(ctx.threadKey);
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
+    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
     const mode = existing?.executionMode ?? fallbackMode;
     const workspace = existing?.workspaceDir ?? ctx.principal.workspaceDir;
     const model = existing?.model ?? ctx.defaultModel ?? "(agy default)";
@@ -79,12 +80,13 @@ export async function handleHarnessCommand(
 
   if (command === "/new" || command === "/reset") {
     const existing = await ctx.sessionStore.get(ctx.threadKey);
+    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
     const now = new Date().toISOString();
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
     const next: SessionRecord = {
       threadKey: ctx.threadKey,
       ownerId: ctx.principal.id,
-      executionMode: existing?.executionMode ?? fallbackMode,
+      executionMode: fallbackMode,
       workspaceDir: existing?.workspaceDir ?? ctx.principal.workspaceDir,
       ...(existing?.model ? { model: existing.model } : {}),
       createdAt: existing?.createdAt ?? now,
@@ -226,7 +228,8 @@ export async function handleHarnessCommand(
 
   if (command === "/mode") {
     const rawArg = args[0]?.trim();
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
+    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
 
     if (!rawArg) {
       const existing = await ctx.sessionStore.get(ctx.threadKey);
@@ -258,6 +261,8 @@ export async function handleHarnessCommand(
       };
     }
 
+    await ctx.sessionStore.setPreferredMode?.(ctx.principal.id, parsed);
+
     const existing = await ctx.sessionStore.get(ctx.threadKey);
     const now = new Date().toISOString();
     const next: SessionRecord = {
@@ -274,11 +279,11 @@ export async function handleHarnessCommand(
 
     const warning =
       parsed === "bypass"
-        ? "\n⚠️ Warning: `--dangerously-skip-permissions` is active for this thread. All tool/shell calls will run without confirmation."
+        ? "\n⚠️ Warning: `--dangerously-skip-permissions` is active for your user. All tool/shell calls will run without confirmation."
         : "";
     return {
       handled: true,
-      replyText: `Execution mode updated to ${formatModeLabel(parsed)}.${warning}`,
+      replyText: `Execution mode saved for user \`${ctx.principal.id}\`: ${formatModeLabel(parsed)}.${warning}`,
     };
   }
 
