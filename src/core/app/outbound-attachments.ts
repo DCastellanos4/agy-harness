@@ -13,7 +13,7 @@ export interface ExtractedAttachmentsResult {
 
 /**
  * Extracts `[[send_file:<path>]]` directives from agent output and verifies each target
- * is an existing regular file inside the Principal's allowed directories.
+ * is an existing regular file inside the Principal's allowed directories (symlink-safe).
  */
 export function extractOutboundAttachments(
   rawText: string,
@@ -48,25 +48,36 @@ export function extractOutboundAttachments(
 }
 
 function isAllowedAttachmentPath(resolvedPath: string, allowedRoots: readonly string[]): boolean {
-  const baseName = path.basename(resolvedPath).toLowerCase();
+  let realTarget: string;
+  try {
+    if (!fsSync.statSync(resolvedPath).isFile()) {
+      return false;
+    }
+    realTarget = fsSync.realpathSync(resolvedPath);
+  } catch {
+    return false;
+  }
+
+  const baseName = path.basename(realTarget).toLowerCase();
   if (BLOCKED_BASENAMES.has(baseName) || baseName.startsWith(".env.")) {
     return false;
   }
 
-  const normalizedTarget = normalizeForCompare(resolvedPath);
-  const inAllowedRoot = allowedRoots.some((root) => {
-    const normalizedRoot = normalizeForCompare(path.resolve(root));
+  const normalizedTarget = normalizeForCompare(realTarget);
+  return allowedRoots.some((root) => {
+    const resolvedRoot = safeRealpath(root);
+    const normalizedRoot = normalizeForCompare(resolvedRoot);
     const rel = path.relative(normalizedRoot, normalizedTarget);
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
   });
-  if (!inAllowedRoot) {
-    return false;
-  }
+}
 
+function safeRealpath(p: string): string {
+  const resolved = path.resolve(p);
   try {
-    return fsSync.statSync(resolvedPath).isFile();
+    return fsSync.realpathSync(resolved);
   } catch {
-    return false;
+    return resolved;
   }
 }
 

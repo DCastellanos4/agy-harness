@@ -61,6 +61,10 @@ export class CliReplAdapter implements ChannelPort {
   }
 
   async sendMessage(_target: ReplyTarget, message: OutgoingMessage): Promise<void> {
-    process.stdout.write(`\nagent>\n${message.text}\n\n`);
+    process.stdout.write(`\nagent>\n${message.text}\n`);
+    for (const att of message.attachments ?? []) {
+      process.stdout.write(`[attachment] ${att.path}\n`);
+    }
+    process.stdout.write("\n");
   }
 }

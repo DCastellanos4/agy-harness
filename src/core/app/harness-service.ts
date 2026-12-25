@@ -231,8 +231,13 @@ export class HarnessService {
           principal.allowedModes,
         );
 
+        const attachmentWarning =
+          extracted.rejectedPaths.length > 0
+            ? `\n\n_(Skipped unavailable or restricted attachment(s): ${extracted.rejectedPaths.join(", ")})_`
+            : "";
+
         await channel.sendMessage(message.target, {
-          text: `${prefix}${replyText}`,
+          text: `${prefix}${replyText}${attachmentWarning}`,
           parseMode: "markdown",
           ...(extracted.attachments.length > 0 ? { attachments: extracted.attachments } : {}),
         });
