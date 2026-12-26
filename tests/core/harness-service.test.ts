@@ -510,4 +510,62 @@ describe("HarnessService", () => {
       { workspaceDir: "/repo/araceli", mode: "accept-edits" },
     ]);
   });
+
+  it("executes multi-line slash commands and runs the trailing prompt in the same turn", async () => {
+    const gmail = new MemoryChannel("gmail");
+    const store = new MemorySessionStore();
+    const calls: AgentRunInput[] = [];
+
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        calls.push(input);
+        return {
+          conversationId: input.conversationId ?? `conv-${calls.length}`,
+          text: `Executed: ${input.prompt}`,
+        };
+      },
+    };
+
+    const restrictedGuest: Principal = {
+      id: "guest",
+      workspaceDir: "/repo/guest",
+      allowedModes: ["plan", "accept-edits"],
+      defaultMode: "accept-edits",
+    };
+
+    const harness = new HarnessService({
+      channels: [gmail],
+      agent,
+      sessionStore: store,
+      authPolicy: {
+        authorize: (m) => (m.senderId === "david@example.com" ? OWNER_PRINCIPAL : restrictedGuest),
+      },
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(
+      makeMessage("gmail", "gm-100", "david@example.com", "/mode yolo\nHaz un escaneo del PC"),
+    );
+    await harness.handleMessage(
+      makeMessage("gmail", "gm-100", "david@example.com", "Sigue con el paso 2"),
+    );
+    await harness.handleMessage(
+      makeMessage("gmail", "gm-100", "david@example.com", "/new\nEmpieza limpio"),
+    );
+    await harness.handleMessage(
+      makeMessage("gmail", "gm-200", "guest@example.com", "/mode yolo\nNo deberia correr"),
+    );
+
+    expect(calls).toHaveLength(3);
+    expect(calls[0]?.executionMode).toBe("bypass");
+    expect(calls[0]?.prompt).toContain("Haz un escaneo del PC");
+    expect(calls[0]?.prompt).not.toContain("/mode");
+    expect(calls[1]?.conversationId).toBe("conv-1");
+    expect(calls[2]?.conversationId).toBeUndefined();
+    expect(gmail.sent[0]?.message.text).toContain("Execution mode saved");
+    expect(gmail.sent[0]?.message.text).toContain("Executed: Haz un escaneo del PC");
+    expect(gmail.sent[3]?.message.text).toContain("not permitted");
+  });
 });

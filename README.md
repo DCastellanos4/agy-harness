@@ -1,44 +1,155 @@
-# agy-harness-tbd
+<p align="center">
+  <strong>AGY HARNESS</strong>
+</p>
 
-Lightweight, self-hosted AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using **Google Antigravity (`agy` CLI)** as the primary agent engine.
+<p align="center"><em>Your Antigravity CLI, from any chat.</em></p>
 
-Write to your agent from a channel (Telegram, CLI REPL, and upcoming Discord / WhatsApp / Gmail adapters) and receive replies on that **exact same channel and thread**, with per-user isolation, persistent conversation continuity, rotating debug logs, and background daemon auto-start.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-green.svg" alt="Node.js 24+"></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-ESM-3178C6.svg" alt="TypeScript ESM"></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/Tests-44%20automated-brightgreen.svg" alt="44 automated tests"></a>
+</p>
 
-## Quick Start
+**agy-harness-tbd** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using the **Google Antigravity (`agy`) CLI** as its execution engine.
 
-1. Install dependencies and copy `.env.example`:
-   ```bash
-   npm install
-   cp .env.example .env
-   ```
-2. Configure `.env`:
-   - Set `DEFAULT_WORKSPACE` to your target folder/repo.
-   - Set `TELEGRAM_BOT_TOKEN` (from `@BotFather`) and `ALLOWLIST_TELEGRAM` (your numeric Telegram user ID).
-3. Run diagnostics:
-   ```bash
-   npm run doctor
-   ```
-4. Start interactively or install as a boot daemon:
-   ```bash
-   npm run dev            # interactive foreground
-   npm run daemon:install # build + register auto-start daemon (Windows/Linux/macOS)
-   npm run daemon:start   # start daemon in background
-   npm run daemon:status  # check PID + startup registration
-   npm run daemon:logs    # tail rotating daemon logs
-   npm run daemon:stop    # stop background daemon
-   ```
+Message your local Antigravity workspace from **Telegram**, **Discord**, **Gmail (IMAP/SMTP)**, or the **CLI REPL**, and receive replies strictly in the **exact originating channel and thread**—with persistent `conversationId` continuity, per-user sandboxing, multi-line slash commands, built-in `/cron` scheduling, rotating redacted logs, and cross-platform background daemon auto-start.
 
-## Multi-User Isolation & Security
+**Documentation:** service connection guides (Telegram, Discord, Gmail, `users.json`), architecture, security model, and command reference live on the [project documentation site](https://dcastellanos4.github.io/agy-harness-tbd/) and in [docs/](docs/README.md).
 
-- **Fail-closed by default:** Remote channels reject every sender unless explicitly listed in `ALLOWLIST_*` (single-owner `.env`) or `users.json` (see `users.example.json`).
-- **Per-user sandboxing (`users.json`):** Each authorized user gets an isolated `Principal` with their own `workspaceDir`, `allowedModes` (e.g., restrict guests to `["plan", "accept-edits"]` without `bypass`), optional `agyHome` (separate `~/.gemini` Antigravity auth/agents), and isolated session namespace (`<userId>:<channel>:<threadId>`).
-- **Rate limiting & PID lock:** Enforces per-user requests/minute limits (`RATE_LIMIT_PER_MINUTE`) and prevents duplicate polling instances via `data/harness.pid`.
+---
 
-## Harness Slash Commands (available in every channel)
+## Architecture
 
-- `/help` — Show available commands
-- `/status` — Show user, thread, `conversationId`, active mode, and workspace
-- `/mode [accept-edits|auto|plan|bypass|yolo]` — Inspect or switch execution mode (`bypass` / `yolo` passes `--dangerously-skip-permissions`, subject to your user's `allowedModes`)
-- `/new` (or `/reset`) — Start a fresh Antigravity conversation while preserving your mode
-- `/session <id>` — Attach the current channel thread to one of your own existing Antigravity `conversationId`s
-- `/cancel` — Abort the currently running agent turn for this thread
+Hexagonal (ports & adapters): the core application service never depends on vendor SDKs or transport details. Inbound adapters normalize messages into one `IncomingMessage` contract; outbound ports reach the `agy` CLI, session/cron persistence, authorization policy, and structured logging through swappable adapters.
+
+```mermaid
+flowchart LR
+    subgraph Inbound["Inbound Driving Adapters"]
+        TG["Telegram (grammy long-polling)"]
+        DC["Discord (discord.js Gateway)"]
+        GM["Gmail / Email (IMAP IDLE + SMTP)"]
+        CLI["CLI REPL (local stdin/stdout)"]
+    end
+
+    subgraph Core["Hexagonal Core (src/core)"]
+        HS["HarnessService<br/>(ThreadQueue + RateLimiter + Turn Recovery)"]
+        CR["CommandRouter<br/>(/mode, /workspace, /cron, multi-line)"]
+        CS["CronScheduler<br/>(5-field local cron -> data/crons.json)"]
+    end
+
+    subgraph Outbound["Outbound Driven Adapters"]
+        AGY["AntigravityCliAdapter<br/>(agy --print --output-format stream-json)"]
+        AUTH["EnvAllowlistPolicy<br/>(fail-closed users.json / .env)"]
+        STORE["JsonSessionStore<br/>(atomic data/sessions.json)"]
+        LOG["StructuredLogger<br/>(rotating, token-redacted)"]
+    end
+
+    TG --> HS
+    DC --> HS
+    GM --> HS
+    CLI --> HS
+    HS --> CR
+    HS --> CS
+    HS --> AUTH
+    HS --> STORE
+    HS --> AGY
+    HS --> LOG
+```
+
+---
+
+## What it does
+
+- **Three remote channels + local REPL:** Telegram (`grammy` polling), Discord (`discord.js` Gateway for DMs, server channels, and threads), and Gmail (`imapflow` + `nodemailer` with native Gmail thread IDs `gm-<threadId>` and `In-Reply-To`/`References` headers)—all outbound connections requiring zero open ports or public webhooks.
+- **Persistent conversation continuity:** Each `(principalId, channel, threadId)` maps to its own Antigravity `conversationId` in `data/sessions.json`. Replying to a Telegram topic, Discord thread, or Gmail email resumes that exact `agy` session via `--conversation <id>` (with automatic fresh-session recovery if a stale ID cannot resume).
+- **Per-user isolation (`users.json`):** Fail-closed authorization maps each sender to an isolated `Principal` with their own `workspaceDir`, `allowedWorkspaces`, `allowedModes`, optional `agyHome`, and rate limit (`RATE_LIMIT_PER_MINUTE`).
+- **Execution modes (`bypass` default, customizable per user):** Defaults to `bypass` (`--dangerously-skip-permissions`) for unattended headless execution while letting any authorized user switch to `plan`, `accept-edits`, `auto`, or `bypass` (`yolo`) per user and thread.
+- **Multi-line slash commands:** Combine setup commands with a prompt in one message (e.g. `/new\nAudit the latest logs` or `/mode plan\nReview this module`)—denied or invalid setup commands abort before invoking the agent.
+- **Built-in `/cron` scheduler:** Schedule recurring 5-field cron tasks directly from any chat (`/cron add 0 9 * * * Summarize my inbox`) with results delivered back to the originating thread.
+- **Bidirectional attachments & guardrails:** Downloads inbound images/documents to `data/attachments/` and attaches outbound `[[send_file:<path>]]` artifacts only from the user's allowed workspace roots (symlink-safe, blocking `.env`, `users.json`, and `sessions.json`).
+
+---
+
+## Documentation
+
+- [Documentation Portal (GitHub Pages)](https://dcastellanos4.github.io/agy-harness-tbd/)
+- [Documentation Index](docs/README.md)
+- [Connecting Services (Telegram, Discord, Gmail, Multi-User)](docs/connecting-services.md)
+- [Hexagonal Architecture](docs/architecture.md)
+- [Slash Commands & Cron Scheduler](docs/commands-and-cron.md)
+- [Security & Isolation Model](docs/security.md)
+
+---
+
+## CI/CD
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on both `ubuntu-latest` and `windows-latest` for every push and pull request to `main`/`master`, verifying:
+1. `npm run typecheck` (`tsc --noEmit`)
+2. `npm run build` (`tsc`)
+3. `npm test` (`vitest run` across 12 test suites / 44 automated tests)
+
+---
+
+## Quickstart
+
+### 1. Requirements
+- **Node.js v24.0.0+** (`engines.node >= 24.0.0`)
+- **Google Antigravity CLI (`agy`)** installed and authenticated on the host (`~/.gemini/bin/agy` or on `PATH`)
+
+### 2. Installation
+```bash
+git clone https://github.com/DCastellanos4/agy-harness-tbd.git
+cd agy-harness-tbd
+npm install
+```
+
+### 3. Configuration
+Copy the environment template (never commit `.env` or `users.json`):
+```bash
+cp .env.example .env
+```
+
+Configure the channels you want to enable in `.env` (see [docs/connecting-services.md](docs/connecting-services.md) for step-by-step setup):
+```ini
+# Default mode (bypass = --dangerously-skip-permissions; users can switch via /mode)
+AGY_DEFAULT_MODE=bypass
+DEFAULT_WORKSPACE=/path/to/your/workspace
+
+# Telegram (optional)
+TELEGRAM_BOT_TOKEN=
+ALLOWLIST_TELEGRAM=
+
+# Discord (optional — enable Message Content Intent in Developer Portal)
+DISCORD_BOT_TOKEN=
+ALLOWLIST_DISCORD=
+
+# Gmail / Email (optional — requires Google App Password)
+EMAIL_ADDRESS=
+EMAIL_APP_PASSWORD=
+ALLOWLIST_GMAIL=
+```
+
+For multi-user sandboxing (separate workspaces, allowed modes, or `agyHome`), copy `users.example.json` to `users.json`.
+
+### 4. Diagnostics & Tests
+```bash
+npm run doctor
+npm test
+```
+
+### 5. Running Interactively or as a Boot Daemon
+```bash
+npm run dev            # interactive foreground (tsx watch)
+npm run daemon:install # build + register auto-start daemon (Windows/Linux/macOS)
+npm run daemon:start   # start background daemon
+npm run daemon:status  # inspect PID + startup registration
+npm run daemon:logs    # tail rotating daemon logs
+npm run daemon:stop    # stop background daemon
+```
+
+---
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.

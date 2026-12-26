@@ -20,6 +20,15 @@ describe("email-utils", () => {
 
     const htmlOnly = "<p>Hello agent</p><p>Run tests<br>thanks</p>";
     expect(extractCleanEmailBody("", htmlOnly)).toBe("Hello agent\nRun tests\nthanks");
+
+    const wrappedSpanish = [
+      "Continúa en esta conversación",
+      "",
+      "El sáb, 26 dic 2026 a las 14:50, Agente (<bot@example.com>)",
+      "escribió:",
+      "> Respuesta anterior",
+    ].join("\n");
+    expect(extractCleanEmailBody(wrappedSpanish)).toBe("Continúa en esta conversación");
   });
 
   it("detects out-of-office / bulk auto-generated emails", () => {

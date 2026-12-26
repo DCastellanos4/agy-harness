@@ -26,6 +26,7 @@ describe("StructuredLogger", () => {
     }).child("tg");
 
     logger.info("Using token 1234567890:ABCdefGHIjklMNOpqrsTUVwxyz123456 for bot");
+    logger.info("Discord token MTIzNDU2Nzg5MDEyMzQ1Njc4OTAx.AbCdEf.abcdefghijklmnopqrstuvwxyz12345");
     logger.info("Second line pushing file past maxFileBytes rotation threshold");
     logger.info("Third line triggering rotation cleanly");
 
@@ -36,5 +37,6 @@ describe("StructuredLogger", () => {
     expect(combined).toContain("[INFO ] [tg]");
     expect(combined).toContain("[REDACTED_TOKEN]");
     expect(combined).not.toContain("ABCdefGHIjklMNOpqrsTUVwxyz123456");
+    expect(combined).not.toContain("abcdefghijklmnopqrstuvwxyz12345");
   });
 });

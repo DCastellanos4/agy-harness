@@ -1,4 +1,5 @@
 import { CliReplAdapter } from "./adapters/inbound/cli-repl-adapter.js";
+import { DiscordAdapter } from "./adapters/inbound/discord/discord-adapter.js";
 import { EmailAdapter } from "./adapters/inbound/email/email-adapter.js";
 import { TelegramAdapter } from "./adapters/inbound/telegram/telegram-adapter.js";
 import { AntigravityCliAdapter } from "./adapters/outbound/antigravity/antigravity-cli-adapter.js";
@@ -35,6 +36,15 @@ async function main(): Promise<void> {
       }),
     );
   }
+  if (config.discordBotToken) {
+    channels.push(
+      new DiscordAdapter({
+        token: config.discordBotToken,
+        attachmentsDir: config.attachmentsDir,
+        logger,
+      }),
+    );
+  }
   if (config.emailAddress && config.emailAppPassword) {
     channels.push(
       new EmailAdapter({
@@ -55,7 +65,7 @@ async function main(): Promise<void> {
   if (channels.length === 0) {
     releasePidLock();
     throw new Error(
-      "No channels enabled. Provide TELEGRAM_BOT_TOKEN or EMAIL_ADDRESS/EMAIL_APP_PASSWORD, or run interactively with ENABLE_CLI_REPL=true.",
+      "No channels enabled. Provide TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, or EMAIL_ADDRESS/EMAIL_APP_PASSWORD, or run interactively with ENABLE_CLI_REPL=true.",
     );
   }
 
@@ -70,6 +80,7 @@ async function main(): Promise<void> {
     fallbackOwnerWorkspaceDir: config.defaultWorkspaceDir,
     fallbackOwnerDefaultMode: config.defaultExecutionMode,
     telegramAllowedIds: config.telegramAllowlist,
+    discordAllowedIds: config.discordAllowlist,
     gmailAllowedAddresses: config.gmailAllowlist,
   });
 
@@ -82,6 +93,7 @@ async function main(): Promise<void> {
     defaultModel: config.defaultModel,
     defaultEffort: config.defaultEffort,
     attachmentsDir: config.attachmentsDir,
+    cronStorePath: config.cronStorePath,
     maxRequestsPerMinute: config.maxRequestsPerMinute,
     logger,
   });

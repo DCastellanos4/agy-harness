@@ -7,9 +7,11 @@
       "C:/path/to/your/other-project"
     ],
     "allowedModes": ["accept-edits", "auto", "plan", "bypass"],
-    "defaultMode": "accept-edits",
+    "defaultMode": "bypass",
     "channels": {
-      "telegram": ["123456789"]
+      "telegram": ["123456789"],
+      "discord": ["123456789012345678"],
+      "gmail": ["owner@example.com"]
     }
   },
   {

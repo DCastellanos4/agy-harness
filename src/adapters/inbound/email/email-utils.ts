@@ -3,7 +3,7 @@
  */
 
 const QUOTED_HEADER_RE =
-  /^(?:On .+ wrote:|El .+ escribió:|Le .+ a écrit :|Am .+ schrieb .+:|-----Original Message-----|----+ Mensaje original ----+|From:\s.+)$/im;
+  /^(?:On .+?(?:\n.*?)?\bwrote:|El .+?(?:\n.*?)?\bescribió:|Le .+?(?:\n.*?)?\ba écrit\s*:|Am .+?(?:\n.*?)?\bschrieb .+?:|-----Original Message-----|----+ Mensaje original ----+|From:\s.+)$/im;
 
 /** Strips quoted reply chains and HTML tags so the agent only sees the new user turn. */
 export function extractCleanEmailBody(plainText?: string, html?: string): string {

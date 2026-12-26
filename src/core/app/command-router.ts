@@ -1,30 +1,37 @@
 import fsSync from "node:fs";
 import path from "node:path";
 import type { Principal } from "../domain/auth.js";
+import type { ReplyTarget } from "../domain/message.js";
 import {
   parseExecutionMode,
   type ExecutionMode,
   type SessionRecord,
 } from "../domain/session.js";
 import type { SessionStorePort } from "../ports/session-store-port.js";
+import { isValidCronExpression, type CronScheduler } from "./cron-scheduler.js";
 
 export interface CommandContext {
   readonly threadKey: string;
   readonly principal: Principal;
+  readonly target?: ReplyTarget;
   readonly agentName: string;
   readonly defaultExecutionMode: ExecutionMode;
   readonly defaultModel?: string;
   readonly sessionStore: SessionStorePort;
+  readonly cronScheduler?: CronScheduler;
 }
 
 export interface CommandResult {
   readonly handled: true;
   readonly replyText: string;
+  readonly continueWithPrompt?: string;
 }
 
 /**
  * Handles built-in harness slash commands before invoking the AI agent.
  * Enforces each Principal's allowedModes, allowedWorkspaces, and session ownership isolation.
+ * When a setup command succeeds with trailing lines (e.g. `/mode yolo\nScan the repo`),
+ * `continueWithPrompt` carries the remaining prompt so the turn executes immediately.
  */
 export async function handleHarnessCommand(
   rawText: string,
@@ -35,7 +42,13 @@ export async function handleHarnessCommand(
     return null;
   }
 
-  const [rawCommand = "", ...args] = text.split(/\s+/);
+  const newlineMatch = /\r?\n/.exec(text);
+  const firstLine = (newlineMatch ? text.slice(0, newlineMatch.index) : text).trim();
+  const trailingPrompt = newlineMatch
+    ? text.slice(newlineMatch.index + newlineMatch[0].length).trim()
+    : "";
+
+  const [rawCommand = "", ...args] = firstLine.split(/\s+/);
   // Strip optional @botname suffix from Telegram group commands (e.g. /status@my_bot)
   const command = rawCommand.split("@")[0]?.toLowerCase() ?? "";
 
@@ -51,6 +64,7 @@ export async function handleHarnessCommand(
         "• /workspace [path|default] — Inspect or switch workspace (within allowed roots)",
         "• /new (or /reset) — Start a fresh conversation (preserves mode/workspace)",
         "• /session <id> — Attach this thread to an existing Antigravity conversationId",
+        "• /cron [list|add <5-fields> <prompt>|rm <id>] — Schedule recurring tasks",
         "• /cancel — Abort the currently running turn for this thread",
       ].join("\n"),
     };
@@ -96,6 +110,7 @@ export async function handleHarnessCommand(
     return {
       handled: true,
       replyText: `Started a fresh conversation. Mode remains \`${next.executionMode}\`.`,
+      ...(trailingPrompt ? { continueWithPrompt: trailingPrompt } : {}),
     };
   }
 
@@ -134,6 +149,7 @@ export async function handleHarnessCommand(
     return {
       handled: true,
       replyText: `Attached thread to conversation \`${targetId}\`.`,
+      ...(trailingPrompt ? { continueWithPrompt: trailingPrompt } : {}),
     };
   }
 
@@ -168,11 +184,12 @@ export async function handleHarnessCommand(
       replyText: clearOverride
         ? `Model override cleared (using \`${ctx.defaultModel ?? "agy default"}\`).`
         : `Model updated to \`${rawArg}\` for this thread.`,
+      ...(trailingPrompt ? { continueWithPrompt: trailingPrompt } : {}),
     };
   }
 
   if (command === "/workspace") {
-    const rawPath = text.slice(rawCommand.length).trim();
+    const rawPath = firstLine.slice(rawCommand.length).trim();
     const existing = await ctx.sessionStore.get(ctx.threadKey);
     const allowedRoots = getAllowedWorkspaces(ctx.principal);
 
@@ -223,6 +240,7 @@ export async function handleHarnessCommand(
     return {
       handled: true,
       replyText: `Workspace switched to \`${resolvedTarget}\` (started a fresh conversation for this workspace).`,
+      ...(trailingPrompt ? { continueWithPrompt: trailingPrompt } : {}),
     };
   }
 
@@ -284,6 +302,94 @@ export async function handleHarnessCommand(
     return {
       handled: true,
       replyText: `Execution mode saved for user \`${ctx.principal.id}\`: ${formatModeLabel(parsed)}.${warning}`,
+      ...(trailingPrompt ? { continueWithPrompt: trailingPrompt } : {}),
+    };
+  }
+
+  if (command === "/cron") {
+    if (!ctx.cronScheduler) {
+      return { handled: true, replyText: "Cron scheduler is not enabled on this harness." };
+    }
+
+    const action = (args[0] ?? "list").toLowerCase();
+    if (action === "list") {
+      const jobs = await ctx.cronScheduler.list(ctx.principal.id);
+      if (jobs.length === 0) {
+        return {
+          handled: true,
+          replyText:
+            "No scheduled cron jobs.\nUsage: `/cron add <min hour dom mon dow> <prompt>` or `/cron rm <id>`",
+        };
+      }
+      const lines = jobs.map(
+        (j) =>
+          `• \`${j.id}\` | \`${j.cronExpr}\` | ${j.target.channel} | ${j.prompt.slice(0, 60)}${j.prompt.length > 60 ? "..." : ""}`,
+      );
+      return { handled: true, replyText: `Scheduled cron jobs:\n${lines.join("\n")}` };
+    }
+
+    if (action === "add") {
+      const cronFields = args.slice(1, 6);
+      const cronExpr = cronFields.join(" ");
+      const inlinePrompt = args.slice(6).join(" ").trim();
+      const prompt = [inlinePrompt, trailingPrompt].filter(Boolean).join("\n").trim();
+
+      if (cronFields.length < 5 || !isValidCronExpression(cronExpr) || !prompt) {
+        return {
+          handled: true,
+          replyText:
+            "Usage: `/cron add <min hour dom mon dow> <prompt>` (e.g. `/cron add 0 9 * * * Summarize inbox`)",
+        };
+      }
+      if (!ctx.target) {
+        return { handled: true, replyText: "Cannot schedule cron job without channel target." };
+      }
+
+      const existing = await ctx.sessionStore.get(ctx.threadKey);
+      const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
+      const executionMode =
+        existing?.executionMode ??
+        preferredMode ??
+        ctx.principal.defaultMode ??
+        ctx.defaultExecutionMode;
+      const workspaceDir = existing?.workspaceDir ?? ctx.principal.workspaceDir;
+      const model = existing?.model ?? ctx.defaultModel;
+
+      const job = await ctx.cronScheduler.add({
+        ownerId: ctx.principal.id,
+        threadKey: ctx.threadKey,
+        target: ctx.target,
+        cronExpr,
+        prompt,
+        workspaceDir,
+        executionMode,
+        ...(model ? { model } : {}),
+      });
+
+      return {
+        handled: true,
+        replyText: `Scheduled cron job \`${job.id}\` (\`${job.cronExpr}\`) on \`${job.target.channel}\` (${formatModeLabel(job.executionMode)}).`,
+      };
+    }
+
+    if (action === "rm" || action === "del" || action === "delete") {
+      const id = args[1]?.trim();
+      if (!id) {
+        return { handled: true, replyText: "Usage: `/cron rm <job-id>`" };
+      }
+      const removed = await ctx.cronScheduler.remove(ctx.principal.id, id);
+      return {
+        handled: true,
+        replyText: removed
+          ? `Removed cron job \`${id}\`.`
+          : `Cron job \`${id}\` not found for user \`${ctx.principal.id}\`.`,
+      };
+    }
+
+    return {
+      handled: true,
+      replyText:
+        "Usage: `/cron list`, `/cron add <min hour dom mon dow> <prompt>`, or `/cron rm <id>`",
     };
   }
 

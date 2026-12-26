@@ -20,6 +20,7 @@ export interface AppConfig {
   readonly timeoutMs: number;
   readonly defaultWorkspaceDir: string;
   readonly sessionStorePath: string;
+  readonly cronStorePath: string;
   readonly usersConfigPath?: string;
   readonly maxRequestsPerMinute: number;
   readonly logLevel: LogLevel;
@@ -30,6 +31,8 @@ export interface AppConfig {
   readonly enableCliRepl: boolean;
   readonly telegramBotToken?: string;
   readonly telegramAllowlist: readonly string[];
+  readonly discordBotToken?: string;
+  readonly discordAllowlist: readonly string[];
   readonly emailAddress?: string;
   readonly emailAppPassword?: string;
   readonly emailImapHost: string;
@@ -78,7 +81,7 @@ export function loadConfig(
     argv.includes("--yolo") ||
     argv.includes("--bypass") ||
     argv.includes("--dangerously-skip-permissions");
-  const rawMode = yoloFlag ? "bypass" : env.AGY_DEFAULT_MODE?.trim() || "accept-edits";
+  const rawMode = yoloFlag ? "bypass" : env.AGY_DEFAULT_MODE?.trim() || "bypass";
   const parsedMode = parseExecutionMode(rawMode);
   if (!parsedMode) {
     throw new Error(
@@ -109,6 +112,10 @@ export function loadConfig(
   const sessionStorePath = path.resolve(
     projectRoot,
     env.SESSION_STORE_PATH?.trim() || "./data/sessions.json",
+  );
+  const cronStorePath = path.resolve(
+    projectRoot,
+    env.CRON_STORE_PATH?.trim() || "./data/crons.json",
   );
   const logFilePath = path.resolve(
     projectRoot,
@@ -143,6 +150,7 @@ export function loadConfig(
     timeoutMs,
     defaultWorkspaceDir,
     sessionStorePath,
+    cronStorePath,
     ...(usersConfigPath ? { usersConfigPath } : {}),
     maxRequestsPerMinute,
     logLevel: rawLogLevel,
@@ -155,6 +163,10 @@ export function loadConfig(
       ? { telegramBotToken: env.TELEGRAM_BOT_TOKEN.trim() }
       : {}),
     telegramAllowlist: parseCsv(env.ALLOWLIST_TELEGRAM),
+    ...(env.DISCORD_BOT_TOKEN?.trim()
+      ? { discordBotToken: env.DISCORD_BOT_TOKEN.trim() }
+      : {}),
+    discordAllowlist: parseCsv(env.ALLOWLIST_DISCORD),
     ...(emailAddress ? { emailAddress } : {}),
     ...(emailAppPassword ? { emailAppPassword } : {}),
     emailImapHost: env.EMAIL_IMAP_HOST?.trim() || "imap.gmail.com",

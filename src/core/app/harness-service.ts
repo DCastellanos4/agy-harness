@@ -13,6 +13,7 @@ import type { ChannelPort } from "../ports/channel-port.js";
 import type { LoggerPort } from "../ports/logger-port.js";
 import type { SessionStorePort } from "../ports/session-store-port.js";
 import { handleHarnessCommand } from "./command-router.js";
+import { CronScheduler, type CronJobRecord } from "./cron-scheduler.js";
 import { extractOutboundAttachments } from "./outbound-attachments.js";
 import { ThreadQueue } from "./session-queue.js";
 
@@ -25,6 +26,8 @@ export interface HarnessServiceOptions {
   readonly defaultModel?: string;
   readonly defaultEffort?: ReasoningEffort;
   readonly attachmentsDir?: string;
+  readonly cronStorePath?: string;
+  readonly cronTickIntervalMs?: number;
   readonly maxRequestsPerMinute?: number;
   readonly typingIntervalMs?: number;
   readonly startRetries?: number;
@@ -46,6 +49,7 @@ export class HarnessService {
   private readonly maxRequestsPerMinute: number;
   private readonly startRetries: number;
   private readonly startRetryDelayMs: number;
+  private readonly cronScheduler?: CronScheduler;
   private stopping = false;
 
   constructor(private readonly options: HarnessServiceOptions) {
@@ -57,6 +61,14 @@ export class HarnessService {
     for (const channel of options.channels) {
       this.channelMap.set(channel.id, channel);
     }
+    if (options.cronStorePath) {
+      this.cronScheduler = new CronScheduler(
+        options.cronStorePath,
+        (job) => this.runScheduledJob(job),
+        this.logger,
+        options.cronTickIntervalMs,
+      );
+    }
   }
 
   async start(): Promise<void> {
@@ -65,10 +77,12 @@ export class HarnessService {
       await this.startChannelWithRetry(channel);
       this.logger.info(`Channel "${channel.id}" started.`);
     }
+    this.cronScheduler?.start();
   }
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.cronScheduler?.stop();
     for (const controller of this.activeRuns.values()) {
       controller.abort();
     }
@@ -146,10 +160,12 @@ export class HarnessService {
       const commandResult = await handleHarnessCommand(text, {
         threadKey,
         principal,
+        target: message.target,
         agentName: this.options.agent.name,
         defaultExecutionMode: this.options.defaultExecutionMode,
         defaultModel: this.options.defaultModel,
         sessionStore: this.options.sessionStore,
+        cronScheduler: this.cronScheduler,
       });
 
       if (commandResult) {
@@ -157,13 +173,19 @@ export class HarnessService {
           principalId: principal.id,
           threadKey,
           command: text.split(/\s+/)[0],
+          hasTrailingPrompt: Boolean(commandResult.continueWithPrompt),
         });
-        await channel.sendMessage(message.target, {
-          text: commandResult.replyText,
-          parseMode: "markdown",
-        });
-        return;
+        if (!commandResult.continueWithPrompt) {
+          await channel.sendMessage(message.target, {
+            text: commandResult.replyText,
+            parseMode: "markdown",
+          });
+          return;
+        }
       }
+
+      const effectiveText = commandResult?.continueWithPrompt ?? text;
+      const commandPrefix = commandResult ? `${commandResult.replyText}\n\n` : "";
 
       const existing = await this.options.sessionStore.get(threadKey);
       const preferredMode = await this.options.sessionStore.getPreferredMode?.(principal.id);
@@ -174,92 +196,156 @@ export class HarnessService {
       );
       const workspaceDir = existing?.workspaceDir ?? principal.workspaceDir;
       const model = existing?.model ?? this.options.defaultModel;
-      const promptForAgent = existing?.conversationId
-        ? text
-        : `${text}\n\n[Harness: if asked to send a local file/image back in chat, include [[send_file:<path>]] on its own line.]`;
 
-      const controller = new AbortController();
-      this.activeRuns.set(threadKey, controller);
-      const stopTyping = this.startTypingHeartbeat(channel, message);
-
-      try {
-        const { output, recoveredFromStaleSession } = await this.runWithRecovery({
-          prompt: promptForAgent,
-          conversationId: existing?.conversationId,
-          workspaceDir,
-          executionMode,
-          model,
-          effort: this.options.defaultEffort,
-          agyHome: principal.agyHome,
-          signal: controller.signal,
-        });
-
-        const now = new Date().toISOString();
-        const updatedRecord: SessionRecord = {
-          threadKey,
-          ownerId: principal.id,
-          conversationId: output.conversationId,
-          executionMode,
-          workspaceDir,
-          ...(model ? { model } : {}),
-          createdAt: existing?.createdAt ?? now,
-          updatedAt: now,
-        };
-        await this.options.sessionStore.save(updatedRecord);
-
-        const allowedRoots = [
-          workspaceDir,
-          ...(principal.allowedWorkspaces ?? [principal.workspaceDir]),
-          ...(this.options.attachmentsDir ? [this.options.attachmentsDir] : []),
-        ];
-        const extracted = extractOutboundAttachments(output.text, allowedRoots);
-
-        if (extracted.rejectedPaths.length > 0) {
-          this.logger.warn("Blocked unsafe or missing outbound attachment(s)", {
-            principalId: principal.id,
-            rejectedPaths: extracted.rejectedPaths,
-          });
-        }
-
-        const prefix = recoveredFromStaleSession
-          ? "_(Previous conversation could not be resumed; started a fresh session.)_\n\n"
-          : "";
-        const replyText = formatAgentReply(
-          extracted.cleanText,
-          output.deniedActions,
-          extracted.attachments.length > 0,
-          executionMode,
-          principal.allowedModes,
-        );
-
-        const attachmentWarning =
-          extracted.rejectedPaths.length > 0
-            ? `\n\n_(Skipped unavailable or restricted attachment(s): ${extracted.rejectedPaths.join(", ")})_`
-            : "";
-
-        await channel.sendMessage(message.target, {
-          text: `${prefix}${replyText}${attachmentWarning}`,
-          parseMode: "markdown",
-          ...(extracted.attachments.length > 0 ? { attachments: extracted.attachments } : {}),
-        });
-      } catch (err) {
-        this.logger.error("Agent turn errored", {
-          principalId: principal.id,
-          threadKey,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        const replyText = formatErrorForUser(err, controller.signal.aborted);
-        await channel.sendMessage(message.target, {
-          text: replyText,
-          parseMode: "plain",
-        });
-      } finally {
-        stopTyping();
-        if (this.activeRuns.get(threadKey) === controller) {
-          this.activeRuns.delete(threadKey);
-        }
-      }
+      await this.executeAgentTurn({
+        channel,
+        target: message.target,
+        threadKey,
+        principal,
+        promptText: effectiveText,
+        conversationId: existing?.conversationId,
+        createdAt: existing?.createdAt,
+        executionMode,
+        workspaceDir,
+        model,
+        commandPrefix,
+        sendTyping: Boolean(channel.sendTyping),
+      });
     });
+  }
+
+  private async runScheduledJob(job: CronJobRecord): Promise<void> {
+    const channel = this.channelMap.get(job.target.channel);
+    if (!channel) return;
+
+    const syntheticPrincipal: Principal = {
+      id: job.ownerId,
+      workspaceDir: job.workspaceDir,
+      allowedWorkspaces: [job.workspaceDir],
+      allowedModes: [job.executionMode],
+      defaultMode: job.executionMode,
+    };
+
+    await this.queue.enqueue(job.threadKey, async () => {
+      const existing = await this.options.sessionStore.get(job.threadKey);
+      await this.executeAgentTurn({
+        channel,
+        target: job.target,
+        threadKey: job.threadKey,
+        principal: syntheticPrincipal,
+        promptText: job.prompt,
+        conversationId: existing?.conversationId,
+        createdAt: existing?.createdAt,
+        executionMode: job.executionMode,
+        workspaceDir: job.workspaceDir,
+        model: job.model,
+        commandPrefix: `⏰ [cron \`${job.id}\`]\n\n`,
+        sendTyping: false,
+      });
+    });
+  }
+
+  private async executeAgentTurn(input: {
+    readonly channel: ChannelPort;
+    readonly target: IncomingMessage["target"];
+    readonly threadKey: string;
+    readonly principal: Principal;
+    readonly promptText: string;
+    readonly conversationId?: string;
+    readonly createdAt?: string;
+    readonly executionMode: ExecutionMode;
+    readonly workspaceDir: string;
+    readonly model?: string;
+    readonly commandPrefix: string;
+    readonly sendTyping: boolean;
+  }): Promise<void> {
+    const promptForAgent = input.conversationId
+      ? input.promptText
+      : `${input.promptText}\n\n[Harness: if asked to send a local file/image back in chat, include [[send_file:<path>]] on its own line.]`;
+
+    const controller = new AbortController();
+    this.activeRuns.set(input.threadKey, controller);
+    const stopTyping = input.sendTyping
+      ? this.startTypingHeartbeat(input.channel, input.target)
+      : () => undefined;
+
+    try {
+      const { output, recoveredFromStaleSession } = await this.runWithRecovery({
+        prompt: promptForAgent,
+        conversationId: input.conversationId,
+        workspaceDir: input.workspaceDir,
+        executionMode: input.executionMode,
+        model: input.model,
+        effort: this.options.defaultEffort,
+        agyHome: input.principal.agyHome,
+        signal: controller.signal,
+      });
+
+      const now = new Date().toISOString();
+      const updatedRecord: SessionRecord = {
+        threadKey: input.threadKey,
+        ownerId: input.principal.id,
+        conversationId: output.conversationId,
+        executionMode: input.executionMode,
+        workspaceDir: input.workspaceDir,
+        ...(input.model ? { model: input.model } : {}),
+        createdAt: input.createdAt ?? now,
+        updatedAt: now,
+      };
+      await this.options.sessionStore.save(updatedRecord);
+
+      const allowedRoots = [
+        input.workspaceDir,
+        ...(input.principal.allowedWorkspaces ?? [input.principal.workspaceDir]),
+        ...(this.options.attachmentsDir ? [this.options.attachmentsDir] : []),
+      ];
+      const extracted = extractOutboundAttachments(output.text, allowedRoots);
+
+      if (extracted.rejectedPaths.length > 0) {
+        this.logger.warn("Blocked unsafe or missing outbound attachment(s)", {
+          principalId: input.principal.id,
+          rejectedPaths: extracted.rejectedPaths,
+        });
+      }
+
+      const prefix = recoveredFromStaleSession
+        ? "_(Previous conversation could not be resumed; started a fresh session.)_\n\n"
+        : "";
+      const replyText = formatAgentReply(
+        extracted.cleanText,
+        output.deniedActions,
+        extracted.attachments.length > 0,
+        input.executionMode,
+        input.principal.allowedModes,
+      );
+
+      const attachmentWarning =
+        extracted.rejectedPaths.length > 0
+          ? `\n\n_(Skipped unavailable or restricted attachment(s): ${extracted.rejectedPaths.join(", ")})_`
+          : "";
+
+      await input.channel.sendMessage(input.target, {
+        text: `${input.commandPrefix}${prefix}${replyText}${attachmentWarning}`,
+        parseMode: "markdown",
+        ...(extracted.attachments.length > 0 ? { attachments: extracted.attachments } : {}),
+      });
+    } catch (err) {
+      this.logger.error("Agent turn errored", {
+        principalId: input.principal.id,
+        threadKey: input.threadKey,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      const replyText = formatErrorForUser(err, controller.signal.aborted);
+      await input.channel.sendMessage(input.target, {
+        text: `${input.commandPrefix}${replyText}`,
+        parseMode: input.commandPrefix ? "markdown" : "plain",
+      });
+    } finally {
+      stopTyping();
+      if (this.activeRuns.get(input.threadKey) === controller) {
+        this.activeRuns.delete(input.threadKey);
+      }
+    }
   }
 
   private async startChannelWithRetry(channel: ChannelPort): Promise<void> {
@@ -344,12 +430,15 @@ export class HarnessService {
     }
   }
 
-  private startTypingHeartbeat(channel: ChannelPort, message: IncomingMessage): () => void {
+  private startTypingHeartbeat(
+    channel: ChannelPort,
+    target: IncomingMessage["target"],
+  ): () => void {
     if (!channel.sendTyping) {
       return () => undefined;
     }
     const trigger = () => {
-      void channel.sendTyping?.(message.target).catch(() => undefined);
+      void channel.sendTyping?.(target).catch(() => undefined);
     };
     trigger();
     const timer = setInterval(trigger, this.typingIntervalMs);

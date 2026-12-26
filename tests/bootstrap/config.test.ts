@@ -19,5 +19,15 @@ describe("loadConfig CLI flags", () => {
     const cfg = loadConfig({});
     expect(cfg.projectRoot).toBe(resolveProjectRoot());
     expect(cfg.sessionStorePath).toBe(path.join(cfg.projectRoot, "data", "sessions.json"));
+    expect(cfg.defaultExecutionMode).toBe("bypass");
+  });
+
+  it("parses DISCORD_BOT_TOKEN and ALLOWLIST_DISCORD", () => {
+    const cfg = loadConfig({
+      DISCORD_BOT_TOKEN: "disc-tok",
+      ALLOWLIST_DISCORD: "111, 222",
+    });
+    expect(cfg.discordBotToken).toBe("disc-tok");
+    expect(cfg.discordAllowlist).toEqual(["111", "222"]);
   });
 });

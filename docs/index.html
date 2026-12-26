@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGY Harness - Your Antigravity CLI, from any chat</title>
+<meta name="description" content="agy-harness-tbd: lightweight hexagonal AI agent harness for Google Antigravity across Telegram, Discord, Gmail, and CLI.">
+<meta name="theme-color" content="#1D1A17">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"FL Archivo Black";src:url(assets/fonts/archivo-black-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"FL Newsreader";src:url(assets/fonts/newsreader-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+:root{--basalt:#1D1A17;--cal:#E8E0D0;--slate:#34302B;--sienna:#CF7A45;--ash:#A59C8E;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+html{background:var(--basalt);-webkit-text-size-adjust:100%}
+body{margin:0;font:18px/1.55 "FL Newsreader",Georgia,"Times New Roman",serif;color:var(--cal)}
+main{max-width:76ch;margin:0 auto;padding:40px 20px 80px}
+.logo{display:block;width:64px;height:64px;margin-bottom:18px}
+pre{margin:0;font:14px/1.35 var(--mono);white-space:pre;overflow-x:auto;color:var(--cal)}
+pre.word{font-size:min(14px,2.1vw);line-height:1.1;color:var(--cal);margin:0 0 22px;overflow:hidden}
+.tag{font:400 clamp(26px,5.6vw,38px)/1.1 "FL Archivo Black",Impact,sans-serif;letter-spacing:-.02em;margin:0 0 10px}
+.sub{color:var(--ash);margin:0}
+a{color:var(--sienna);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+a:hover{background:var(--sienna);color:var(--basalt)}
+.cta{display:block;margin:1.4em 0 .4em;padding:12px 14px;background:var(--slate);border-left:4px solid var(--sienna);font:600 14px/1.4 var(--mono);color:var(--sienna);text-decoration:none;width:fit-content;max-width:100%;overflow-wrap:anywhere}
+.cta:hover{background:var(--sienna);color:var(--basalt)}
+.dim{color:var(--ash)}
+h2{font:400 22px/1.2 "FL Archivo Black",Impact,sans-serif;letter-spacing:-.01em;margin:2.6em 0 .7em;color:var(--cal)}
+h2 .n{display:block;font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--sienna);margin-bottom:8px}
+h3{font:400 17px/1.3 "FL Archivo Black",Impact,sans-serif;margin:1.7em 0 .35em;color:var(--cal)}
+p{margin:.5em 0}
+.stats,.mock,.code{background:var(--slate);padding:14px 16px;border-radius:6px;margin:.7em 0 1.1em}
+code{font-family:var(--mono);font-size:.86em;color:var(--sienna)}
+pre code{color:var(--cal);font-size:13.5px}
+ul{list-style:none;padding:0;margin:.6em 0}
+li{padding-left:2.2ch;text-indent:-2.2ch;margin:.4em 0}
+li::before{content:"\2192  ";color:var(--sienna);font-family:var(--mono);font-size:.85em}
+ol{padding-left:2.4ch;margin:.5em 0 1em}
+ol li{padding-left:.4ch;text-indent:0}
+ol li::before{content:none}
+.cost{color:var(--ash);font-size:16px}
+.cost b{color:var(--sienna);font-weight:400;font-family:var(--mono);font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var(--slate);padding-top:14px}
+@media (max-width:480px){body{font-size:17px}pre{font-size:min(13.5px,3.05vw)}}
+</style>
+</head>
+<body>
+<main>
+<img class="logo" src="assets/favicon.svg" alt="AGY Harness hexagonal logo">
+<pre class="word" aria-label="AGY HARNESS"> ####   ####  ##  ##    ##  ##  ####  #####  ##  ## ######  ####   ####
+##  ## ##     ##  ##    ##  ## ##  ## ##  ## ### ## ##     ##     ##
+###### ## ###  ####     ###### ###### #####  ###### #####   ####   ####
+##  ## ##  ##   ##      ##  ## ##  ## ##  ## ## ### ##         ##     ##
+##  ##  ####    ##      ##  ## ##  ## ##  ## ##  ## ######  ####   ####</pre>
+<p class="tag">Your Antigravity CLI, from any chat.</p>
+<p class="sub">Hexagonal TypeScript harness for Google Antigravity (<code>agy</code>).<br>Telegram. Discord. Gmail. Built-in cron. Multi-user isolation.</p>
+
+<a class="cta" href="https://github.com/DCastellanos4/agy-harness-tbd">[ VIEW REPOSITORY ON GITHUB ]</a>
+<p class="dim">Zero open ports. All channels connect outbound via polling, WebSocket, or IMAP/SMTP.</p>
+
+<h2><span class="n">Entry 01</span>Numbers</h2>
+<pre class="stats">
+   4  inbound channels (Telegram, Discord, Gmail, CLI REPL)
+   9  slash commands (/help, /status, /mode, /model, /workspace, /new, /session, /cron, /cancel)
+  12  test files (44 automated tests via Vitest)
+ ~4.2k lines of TypeScript across 33 files in src/
+</pre>
+
+<h2><span class="n">Entry 02</span>In use <span class="dim">(illustrative)</span></h2>
+<pre class="mock">
++------------------------------------------------------+
+| david (Discord DM)   /new                            |
+|                      Check git status and run tests  |
+| agy-harness          Started a fresh conversation.   |
+|                      Mode remains bypass.            |
+|                      44/44 tests passed, clean tree. |
+|                                                      |
+| david (Gmail reply)  What was the last failing test? |
+| agy-harness          [resumes same conversationId]    |
+|                      None - all 12 suites passed.    |
+|                                                      |
+| david (Telegram)     /cron add 0 9 * * * Disk check  |
+| agy-harness          Scheduled job a1b2c3d4 (0 9 * * *)
++------------------------------------------------------+
+</pre>
+<ul>
+  <li>Replies stay strictly on the originating channel, thread, or email chain.</li>
+  <li>Multi-line slash commands switch mode/workspace/session and run the trailing prompt in one turn.</li>
+  <li>Defaults to <code>bypass</code> (<code>yolo</code>); any user can switch to <code>plan</code>, <code>accept-edits</code>, or <code>auto</code> via <code>/mode</code>.</li>
+  <li>Inbound files download to <code>data/attachments/</code>; outbound <code>[[send_file:&lt;path&gt;]]</code> markers attach verified workspace artifacts.</li>
+</ul>
+
+<h2><span class="n">Entry 03</span>How it works</h2>
+<pre class="code">
+  Telegram (polling)   Discord (Gateway)   Gmail (IMAP/SMTP)   CLI REPL
+         \                    |                   |               /
+          +-------------------+-------------------+--------------+
+                              |
+                              v
+                    [ EnvAllowlistPolicy ]  (fail-closed: users.json / .env)
+                              |
+                              v
+                    [ HarnessService ]      (ThreadQueue + RateLimit + Recovery)
+                       /      |      \
+                      v       v       v
+         CommandRouter   CronScheduler   AntigravityCliAdapter (agy --print)
+                              |                       |
+                              v                       v
+                       data/crons.json       data/sessions.json
+</pre>
+<ul>
+  <li>Hexagonal core: <code>src/core/</code> has zero vendor SDK dependencies.</li>
+  <li>Thread keys isolate sessions as <code>&lt;principalId&gt;:&lt;channel&gt;:&lt;threadId&gt;</code>.</li>
+  <li>Single-instance PID lock (<code>data/harness.pid</code>) prevents duplicate polling.</li>
+</ul>
+
+<h2><span class="n">Entry 04</span>Connecting Services</h2>
+<p>Copy <code>.env.example</code> to <code>.env</code> and configure only the channels you want active. Leave any channel's token empty to keep it disabled.</p>
+
+<h3>1. Telegram (grammy long-polling)</h3>
+<ol>
+  <li>Message <code>@BotFather</code> on Telegram, run <code>/newbot</code>, and copy the token.</li>
+  <li>Find your numeric Telegram ID (e.g. via <code>@userinfobot</code>).</li>
+  <li>Add both to <code>.env</code>:</li>
+</ol>
+<pre class="code"><code>TELEGRAM_BOT_TOKEN=1234567890:your_telegram_bot_token
+ALLOWLIST_TELEGRAM=123456789</code></pre>
+
+<h3>2. Discord (discord.js Gateway WebSocket)</h3>
+<ol>
+  <li>Open the <a href="https://discord.com/developers/applications">Discord Developer Portal</a> &rarr; <b>New Application</b> &rarr; <b>Bot</b>.</li>
+  <li>Copy the bot token and enable <b>Message Content Intent</b> under <em>Privileged Gateway Intents</em>.</li>
+  <li>In <b>OAuth2 &rarr; URL Generator</b>, select <code>bot</code> with <code>View Channels</code>, <code>Send Messages</code>, <code>Send Messages in Threads</code>, <code>Attach Files</code>, and <code>Read Message History</code>, then invite the bot to a server you share.</li>
+  <li>Enable <em>Developer Mode</em> in Discord settings, right-click your user &rarr; <b>Copy User ID</b>, and configure <code>.env</code>:</li>
+</ol>
+<pre class="code"><code>DISCORD_BOT_TOKEN=your_discord_bot_token
+ALLOWLIST_DISCORD=123456789012345678</code></pre>
+
+<h3>3. Gmail / Email (IMAP IDLE + SMTP)</h3>
+<ol>
+  <li>Use a dedicated Gmail mailbox (recommended) or set <code>EMAIL_SUBJECT_PREFIX</code> if sharing a personal inbox.</li>
+  <li>Enable <b>2-Step Verification</b> on that Google account and create an <b>App Password</b> under <em>Security &rarr; App Passwords</em>.</li>
+  <li>Add the mailbox and authorized sender addresses to <code>.env</code>:</li>
+</ol>
+<pre class="code"><code>EMAIL_ADDRESS=agent-bot@gmail.com
+EMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
+EMAIL_IMAP_HOST=imap.gmail.com
+EMAIL_IMAP_PORT=993
+EMAIL_SMTP_HOST=smtp.gmail.com
+EMAIL_SMTP_PORT=465
+EMAIL_POLL_INTERVAL_MS=20000
+ALLOWLIST_GMAIL=you@gmail.com</code></pre>
+<p class="dim">Gmail threads stay linked via <code>X-GM-THRID</code> (<code>gm-&lt;threadId&gt;</code>) and <code>In-Reply-To</code>/<code>References</code>. Replying to a bot email resumes the exact <code>agy --conversation</code>.</p>
+
+<h3>4. Multi-User Sandboxing (users.json)</h3>
+<p>Copy <code>users.example.json</code> to <code>users.json</code> to give each person isolated workspaces, allowed execution modes, or separate Antigravity profiles (<code>agyHome</code>):</p>
+<pre class="code"><code>[
+  {
+    "id": "owner",
+    "workspaceDir": "C:/path/to/workspace",
+    "allowedWorkspaces": ["C:/path/to/workspace"],
+    "allowedModes": ["accept-edits", "auto", "plan", "bypass"],
+    "defaultMode": "bypass",
+    "channels": {
+      "telegram": ["123456789"],
+      "discord": ["123456789012345678"],
+      "gmail": ["owner@gmail.com"]
+    }
+  }
+]</code></pre>
+
+<h2><span class="n">Entry 05</span>Commands &amp; Cron</h2>
+<pre class="code">
+/help                           List commands &amp; permitted modes
+/status                         Show user, thread, conversationId, mode, workspace
+/mode [plan|accept-edits|auto|yolo]   Switch per-user &amp; thread execution mode
+/model [id|default]             Override or clear model for this thread
+/workspace [path|default]       Switch workspace inside allowedWorkspaces
+/new  (or /reset)               Start fresh conversation (preserves mode)
+/session &lt;conversationId&gt;       Attach thread to your own existing session
+/cron list                      Show your scheduled jobs
+/cron add 0 9 * * * &lt;prompt&gt;    Run prompt on a 5-field local cron schedule
+/cron rm &lt;id&gt;                   Delete one of your scheduled jobs
+/cancel                         Abort the active turn in this thread
+</pre>
+<p>Run <code>npm run doctor</code> to verify Node, <code>agy</code>, configured channels, and daemon PID, then install the background service with <code>npm run daemon:install &amp;&amp; npm run daemon:start</code>.</p>
+
+<h2><span class="n">Entry 06</span>Decisions</h2>
+<div class="dec">
+  <h3>1. Fail-closed authorization before any model call</h3>
+  <p>Empty allowlists reject every remote sender. Unknown Telegram IDs, Discord snowflakes, and email addresses are dropped and logged before touching <code>CommandRouter</code> or <code>agy</code>.</p>
+  <p class="cost"><b>Trade-off</b> requires explicit ID registration in <code>.env</code> or <code>users.json</code> before a user can message the bot.</p>
+
+  <h3>2. Outbound-only connections, zero public endpoints</h3>
+  <p>Telegram polling, Discord Gateway, and IMAP/SMTP work behind NAT/firewalls on a home PC or VPS without ngrok, domains, or TLS port forwarding.</p>
+  <p class="cost"><b>Trade-off</b> email fallback polling waits up to 20s if IMAP IDLE reconnects.</p>
+
+  <h3>3. Headless bypass default with per-user /mode control</h3>
+  <p>Headless <code>agy --print</code> cannot prompt interactively for shell/write permissions, so <code>AGY_DEFAULT_MODE</code> defaults to <code>bypass</code> while users can drop to <code>plan</code> or <code>accept-edits</code> anytime via <code>/mode</code>.</p>
+  <p class="cost"><b>Trade-off</b> non-admin guests should be restricted in <code>users.json</code> <code>allowedModes</code> and <code>allowedWorkspaces</code>.</p>
+
+  <h3>4. Atomic JSON state &amp; zero-dependency 5-field cron</h3>
+  <p>Sessions (<code>data/sessions.json</code>) and recurring jobs (<code>data/crons.json</code>) flush via temp-file rename with serialized writes and zero database setup.</p>
+  <p class="cost"><b>Trade-off</b> cron evaluates local host wall-clock time every 30s without missed-run catch-up across daemon downtime.</p>
+</div>
+
+<h2><span class="n">Entry 07</span>Markdown Docs</h2>
+<ul>
+  <li><a href="connecting-services.md">connecting-services.md</a> &mdash; full setup checklist for Telegram, Discord, Gmail, and <code>users.json</code></li>
+  <li><a href="architecture.md">architecture.md</a> &mdash; hexagonal layer map and request lifecycle</li>
+  <li><a href="commands-and-cron.md">commands-and-cron.md</a> &mdash; slash commands, multi-line chaining, and <code>/cron</code></li>
+  <li><a href="security.md">security.md</a> &mdash; fail-closed auth, SPF/DKIM, symlink-safe file sharing, log redaction</li>
+</ul>
+
+<h2><span class="n">Entry 08</span>Links</h2>
+<ul>
+  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd">Source code on GitHub</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd/blob/main/.env.example">.env.example template</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd/blob/main/users.example.json">users.example.json template</a></li>
+</ul>
+
+<footer>by David Castellanos &middot; MIT License.</footer>
+</main>
+</body>
+</html>

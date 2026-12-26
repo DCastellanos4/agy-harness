@@ -41,10 +41,14 @@ async function main(): Promise<void> {
 
   if (config.usersConfigPath) {
     pass("Auth Policy", `multi-user config (${config.usersConfigPath})`);
-  } else if (config.telegramAllowlist.length > 0 || config.gmailAllowlist.length > 0) {
+  } else if (
+    config.telegramAllowlist.length > 0 ||
+    config.discordAllowlist.length > 0 ||
+    config.gmailAllowlist.length > 0
+  ) {
     pass(
       "Auth Policy",
-      `env single-owner (${config.telegramAllowlist.length} Telegram IDs, ${config.gmailAllowlist.length} Email addresses)`,
+      `env single-owner (${config.telegramAllowlist.length} Telegram IDs, ${config.discordAllowlist.length} Discord IDs, ${config.gmailAllowlist.length} Email addresses)`,
     );
   } else {
     warn("Auth Policy", "no remote users authorized (fail-closed)");
@@ -54,6 +58,12 @@ async function main(): Promise<void> {
     pass("Telegram", "bot token configured");
   } else {
     warn("Telegram", "not configured (TELEGRAM_BOT_TOKEN empty)");
+  }
+
+  if (config.discordBotToken) {
+    pass("Discord", "bot token configured");
+  } else {
+    warn("Discord", "not configured (DISCORD_BOT_TOKEN empty)");
   }
 
   if (config.emailAddress && config.emailAppPassword) {
