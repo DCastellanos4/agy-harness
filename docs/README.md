@@ -1,6 +1,6 @@
-# agy-harness-tbd Documentation
+# agy-harness Documentation
 
-Technical documentation for **agy-harness-tbd**, written directly against the TypeScript source code.
+Technical documentation for **agy-harness**, written directly against the TypeScript source code.
 
 ## Guides
 

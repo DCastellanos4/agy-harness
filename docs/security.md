@@ -1,6 +1,6 @@
 # Security & Isolation Model
 
-Remote access to a coding agent carries host execution risk. `agy-harness-tbd` enforces explicit defense-in-depth boundaries at the harness layer:
+Remote access to a coding agent carries host execution risk. `agy-harness` enforces explicit defense-in-depth boundaries at the harness layer:
 
 1. **Fail-closed sender authorization (`EnvAllowlistPolicy`):**
    - If `users.json` is absent and all `ALLOWLIST_*` variables are empty, every remote message on Telegram, Discord, and Gmail is rejected before reaching `CommandRouter` or `agy`.

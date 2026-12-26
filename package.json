@@ -1,5 +1,5 @@
 {
-  "name": "agy-harness-tbd",
+  "name": "agy-harness",
   "version": "0.1.0",
   "description": "Lightweight hexagonal AI agent harness for Google Antigravity (agy) with bidirectional channel adapters.",
   "type": "module",

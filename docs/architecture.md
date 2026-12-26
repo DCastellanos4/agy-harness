@@ -1,6 +1,6 @@
 # Hexagonal Architecture
 
-`agy-harness-tbd` follows **Ports & Adapters** so the core orchestration logic stays completely independent of chat SDKs, email protocols, filesystem formats, and CLI flags.
+`agy-harness` follows **Ports & Adapters** so the core orchestration logic stays completely independent of chat SDKs, email protocols, filesystem formats, and CLI flags.
 
 ## Layer Map
 

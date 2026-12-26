@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AGY Harness - Your Antigravity CLI, from any chat</title>
-<meta name="description" content="agy-harness-tbd: lightweight hexagonal AI agent harness for Google Antigravity across Telegram, Discord, Gmail, and CLI.">
+<meta name="description" content="agy-harness: lightweight hexagonal AI agent harness for Google Antigravity across Telegram, Discord, Gmail, and CLI.">
 <meta name="theme-color" content="#1D1A17">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <style>
@@ -55,7 +55,7 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
 <p class="tag">Your Antigravity CLI, from any chat.</p>
 <p class="sub">Hexagonal TypeScript harness for Google Antigravity (<code>agy</code>).<br>Telegram. Discord. Gmail. Built-in cron. Multi-user isolation.</p>
 
-<a class="cta" href="https://github.com/DCastellanos4/agy-harness-tbd">[ VIEW REPOSITORY ON GITHUB ]</a>
+<a class="cta" href="https://github.com/DCastellanos4/agy-harness">[ VIEW REPOSITORY ON GITHUB ]</a>
 <p class="dim">Zero open ports. All channels connect outbound via polling, WebSocket, or IMAP/SMTP.</p>
 
 <h2><span class="n">Entry 01</span>Numbers</h2>
@@ -114,8 +114,13 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
   <li>Single-instance PID lock (<code>data/harness.pid</code>) prevents duplicate polling.</li>
 </ul>
 
-<h2><span class="n">Entry 04</span>Connecting Services</h2>
-<p>Copy <code>.env.example</code> to <code>.env</code> and configure only the channels you want active. Leave any channel's token empty to keep it disabled.</p>
+<h2><span class="n">Entry 04</span>Install &amp; Connect Services</h2>
+<p>Requires <b>Node.js 24+</b> and an authenticated Google Antigravity CLI (<code>agy</code>). Clone, install dependencies, and create your local <code>.env</code> (leave any unused channel's token blank to keep it disabled):</p>
+<pre class="code"><code>git clone https://github.com/DCastellanos4/agy-harness.git
+cd agy-harness
+npm install
+cp .env.example .env
+# set AGY_DEFAULT_MODE=bypass and DEFAULT_WORKSPACE=/path/to/workspace</code></pre>
 
 <h3>1. Telegram (grammy long-polling)</h3>
 <ol>
@@ -214,9 +219,9 @@ ALLOWLIST_GMAIL=you@gmail.com</code></pre>
 
 <h2><span class="n">Entry 08</span>Links</h2>
 <ul>
-  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd">Source code on GitHub</a></li>
-  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd/blob/main/.env.example">.env.example template</a></li>
-  <li><a href="https://github.com/DCastellanos4/agy-harness-tbd/blob/main/users.example.json">users.example.json template</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness">Source code on GitHub</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/.env.example">.env.example template</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/users.example.json">users.example.json template</a></li>
 </ul>
 
 <footer>by David Castellanos &middot; MIT License.</footer>

@@ -11,11 +11,11 @@
   <a href="tests/"><img src="https://img.shields.io/badge/Tests-44%20automated-brightgreen.svg" alt="44 automated tests"></a>
 </p>
 
-**agy-harness-tbd** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using the **Google Antigravity (`agy`) CLI** as its execution engine.
+**agy-harness** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using the **Google Antigravity (`agy`) CLI** as its execution engine.
 
 Message your local Antigravity workspace from **Telegram**, **Discord**, **Gmail (IMAP/SMTP)**, or the **CLI REPL**, and receive replies strictly in the **exact originating channel and thread**—with persistent `conversationId` continuity, per-user sandboxing, multi-line slash commands, built-in `/cron` scheduling, rotating redacted logs, and cross-platform background daemon auto-start.
 
-**Documentation:** service connection guides (Telegram, Discord, Gmail, `users.json`), architecture, security model, and command reference live on the [project documentation site](https://dcastellanos4.github.io/agy-harness-tbd/) and in [docs/](docs/README.md).
+**Documentation:** service connection guides (Telegram, Discord, Gmail, `users.json`), architecture, security model, and command reference live on the [project documentation site](https://dcastellanos4.github.io/agy-harness/) and in [docs/](docs/README.md).
 
 ---
 
@@ -73,7 +73,7 @@ flowchart LR
 
 ## Documentation
 
-- [Documentation Portal (GitHub Pages)](https://dcastellanos4.github.io/agy-harness-tbd/)
+- [Documentation Portal (GitHub Pages)](https://dcastellanos4.github.io/agy-harness/)
 - [Documentation Index](docs/README.md)
 - [Connecting Services (Telegram, Discord, Gmail, Multi-User)](docs/connecting-services.md)
 - [Hexagonal Architecture](docs/architecture.md)
@@ -99,8 +99,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on both `ubuntu-latest` and `wi
 
 ### 2. Installation
 ```bash
-git clone https://github.com/DCastellanos4/agy-harness-tbd.git
-cd agy-harness-tbd
+git clone https://github.com/DCastellanos4/agy-harness.git
+cd agy-harness
 npm install
 ```
 
