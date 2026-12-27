@@ -52,6 +52,13 @@ async function main(): Promise<void> {
       ? await ask(rl, "Comma-separated allowed Discord user IDs", "")
       : "";
 
+    // WhatsApp
+    const waAnswer = await ask(rl, "Enable WhatsApp adapter via QR code? (y/N)", "n");
+    const enableWhatsapp = waAnswer.toLowerCase().startsWith("y");
+    const whatsappAllowlist = enableWhatsapp
+      ? await ask(rl, "Comma-separated allowed phone numbers with country code (e.g. 34612345678)", "")
+      : "";
+
     // Gmail / Email
     const emailAddress = await ask(rl, "Dedicated agent Gmail/email address (leave blank to skip)", "");
     const emailAppPassword = emailAddress
@@ -88,6 +95,10 @@ async function main(): Promise<void> {
       "",
       `DISCORD_BOT_TOKEN=${discordToken}`,
       `ALLOWLIST_DISCORD=${discordAllowlist}`,
+      "",
+      `ENABLE_WHATSAPP=${enableWhatsapp ? "true" : "false"}`,
+      "WHATSAPP_AUTH_DIR=./data/whatsapp-auth",
+      `ALLOWLIST_WHATSAPP=${whatsappAllowlist}`,
       "",
       `EMAIL_ADDRESS=${emailAddress}`,
       `EMAIL_APP_PASSWORD=${emailAppPassword}`,

@@ -8,6 +8,7 @@ import {
   type ExecutionMode,
 } from "../../../core/domain/session.js";
 import type { AuthPolicyPort } from "../../../core/ports/auth-port.js";
+import { normalizeWhatsAppId } from "../../inbound/whatsapp/whatsapp-utils.js";
 
 export interface UserEntryConfig {
   readonly id: string;
@@ -198,10 +199,10 @@ function compileUserRule(user: UserEntryConfig): CompiledPrincipalRule {
   };
 
   const channelIdentities = new Map<ChannelId, Set<string>>();
-  channelIdentities.set("telegram", normalizeSet(user.channels.telegram, false));
-  channelIdentities.set("discord", normalizeSet(user.channels.discord, false));
-  channelIdentities.set("whatsapp", normalizeSet(user.channels.whatsapp, false));
-  channelIdentities.set("gmail", normalizeSet(user.channels.gmail, true));
+  channelIdentities.set("telegram", normalizeSet(user.channels.telegram, "exact"));
+  channelIdentities.set("discord", normalizeSet(user.channels.discord, "exact"));
+  channelIdentities.set("whatsapp", normalizeSet(user.channels.whatsapp, "whatsapp"));
+  channelIdentities.set("gmail", normalizeSet(user.channels.gmail, "lower"));
 
   return { principal, channelIdentities };
 }
@@ -237,12 +238,22 @@ function isValidUserEntry(value: unknown): value is UserEntryConfig {
   );
 }
 
-function normalizeSet(values: readonly string[] | undefined, lowerCase: boolean): Set<string> {
+function normalizeSet(
+  values: readonly string[] | undefined,
+  mode: "exact" | "lower" | "whatsapp",
+): Set<string> {
   const result = new Set<string>();
   for (const raw of values ?? []) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    result.add(lowerCase ? trimmed.toLowerCase() : trimmed);
+    if (mode === "lower") {
+      result.add(trimmed.toLowerCase());
+    } else if (mode === "whatsapp") {
+      const normalized = normalizeWhatsAppId(trimmed);
+      if (normalized) result.add(normalized);
+    } else {
+      result.add(trimmed);
+    }
   }
   return result;
 }

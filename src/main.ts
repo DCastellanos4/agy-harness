@@ -3,6 +3,7 @@ import { CliReplAdapter } from "./adapters/inbound/cli-repl-adapter.js";
 import { DiscordAdapter } from "./adapters/inbound/discord/discord-adapter.js";
 import { EmailAdapter } from "./adapters/inbound/email/email-adapter.js";
 import { TelegramAdapter } from "./adapters/inbound/telegram/telegram-adapter.js";
+import { WhatsAppAdapter } from "./adapters/inbound/whatsapp/whatsapp-adapter.js";
 import { AntigravityCliAdapter } from "./adapters/outbound/antigravity/antigravity-cli-adapter.js";
 import { OpenCodeCliAdapter } from "./adapters/outbound/opencode/opencode-cli-adapter.js";
 import { EnvAllowlistPolicy } from "./adapters/outbound/auth/env-allowlist-policy.js";
@@ -47,6 +48,15 @@ async function main(): Promise<void> {
       }),
     );
   }
+  if (config.enableWhatsapp) {
+    channels.push(
+      new WhatsAppAdapter({
+        authDir: config.whatsappAuthDir,
+        attachmentsDir: config.attachmentsDir,
+        logger,
+      }),
+    );
+  }
   if (config.emailAddress && config.emailAppPassword) {
     channels.push(
       new EmailAdapter({
@@ -67,7 +77,7 @@ async function main(): Promise<void> {
   if (channels.length === 0) {
     releasePidLock();
     throw new Error(
-      "No channels enabled. Provide TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, or EMAIL_ADDRESS/EMAIL_APP_PASSWORD, or run interactively with ENABLE_CLI_REPL=true.",
+      "No channels enabled. Provide TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, ENABLE_WHATSAPP=true, or EMAIL_ADDRESS/EMAIL_APP_PASSWORD, or run interactively with ENABLE_CLI_REPL=true.",
     );
   }
 
@@ -90,6 +100,7 @@ async function main(): Promise<void> {
     fallbackOwnerDefaultMode: config.defaultExecutionMode,
     telegramAllowedIds: config.telegramAllowlist,
     discordAllowedIds: config.discordAllowlist,
+    whatsappAllowedIds: config.whatsappAllowlist,
     gmailAllowedAddresses: config.gmailAllowlist,
   });
 

@@ -37,6 +37,9 @@ export interface AppConfig {
   readonly telegramAllowlist: readonly string[];
   readonly discordBotToken?: string;
   readonly discordAllowlist: readonly string[];
+  readonly enableWhatsapp: boolean;
+  readonly whatsappAuthDir: string;
+  readonly whatsappAllowlist: readonly string[];
   readonly emailAddress?: string;
   readonly emailAppPassword?: string;
   readonly emailImapHost: string;
@@ -130,6 +133,10 @@ export function loadConfig(
     projectRoot,
     env.ATTACHMENTS_DIR?.trim() || "./data/attachments",
   );
+  const whatsappAuthDir = path.resolve(
+    projectRoot,
+    env.WHATSAPP_AUTH_DIR?.trim() || "./data/whatsapp-auth",
+  );
 
   const explicitUsersPath = env.USERS_CONFIG_PATH?.trim();
   const defaultUsersPath = path.join(projectRoot, "users.json");
@@ -179,6 +186,9 @@ export function loadConfig(
       ? { discordBotToken: env.DISCORD_BOT_TOKEN.trim() }
       : {}),
     discordAllowlist: parseCsv(env.ALLOWLIST_DISCORD),
+    enableWhatsapp: parseBool(env.ENABLE_WHATSAPP, false),
+    whatsappAuthDir,
+    whatsappAllowlist: parseCsv(env.ALLOWLIST_WHATSAPP),
     ...(emailAddress ? { emailAddress } : {}),
     ...(emailAppPassword ? { emailAppPassword } : {}),
     emailImapHost: env.EMAIL_IMAP_HOST?.trim() || "imap.gmail.com",

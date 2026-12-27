@@ -31,6 +31,17 @@ describe("loadConfig CLI flags", () => {
     expect(cfg.discordAllowlist).toEqual(["111", "222"]);
   });
 
+  it("parses ENABLE_WHATSAPP, WHATSAPP_AUTH_DIR, and ALLOWLIST_WHATSAPP", () => {
+    const cfg = loadConfig({
+      ENABLE_WHATSAPP: "true",
+      WHATSAPP_AUTH_DIR: "./custom-wa",
+      ALLOWLIST_WHATSAPP: "+34612345678, 34699887766",
+    });
+    expect(cfg.enableWhatsapp).toBe(true);
+    expect(cfg.whatsappAuthDir).toBe(path.join(cfg.projectRoot, "custom-wa"));
+    expect(cfg.whatsappAllowlist).toEqual(["+34612345678", "34699887766"]);
+  });
+
   it("selects agent engine via AGENT_ENGINE or --agent=<name>", () => {
     expect(loadConfig({}).agentEngine).toBe("agy");
     expect(loadConfig({ AGENT_ENGINE: "opencode" }).agentEngine).toBe("opencode");

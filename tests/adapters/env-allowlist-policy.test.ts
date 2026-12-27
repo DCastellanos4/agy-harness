@@ -46,6 +46,16 @@ describe("EnvAllowlistPolicy", () => {
     expect(policy.authorize(msg("gmail", "owner@example.com"))?.id).toBe("owner");
   });
 
+  it("normalizes WhatsApp numbers across E.164, dashes, and JIDs", () => {
+    const policy = new EnvAllowlistPolicy({
+      fallbackOwnerWorkspaceDir: "/repo",
+      fallbackOwnerDefaultMode: "accept-edits",
+      whatsappAllowedIds: ["+34 612-345-678"],
+    });
+    expect(policy.authorize(msg("whatsapp", "34612345678"))?.id).toBe("owner");
+    expect(policy.authorize(msg("whatsapp", "34699999999"))).toBeNull();
+  });
+
   it("resolves isolated per-user Principals from users.json", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-users-"));
     tempDirs.push(dir);
