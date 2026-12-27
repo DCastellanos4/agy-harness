@@ -16,8 +16,10 @@ import type { SessionStorePort } from "../ports/session-store-port.js";
 import { handleHarnessCommand } from "./command-router.js";
 import { CronScheduler, type CronJobRecord } from "./cron-scheduler.js";
 import { extractOutboundAttachments } from "./outbound-attachments.js";
-import { isWithinAllowedRoots, sanitizePathSegment } from "./path-sandbox.js";
+import { isWithinAllowedRoots, pruneOldAttachments, sanitizePathSegment } from "./path-sandbox.js";
 import { ThreadQueue } from "./session-queue.js";
+
+const DEFAULT_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface HarnessServiceOptions {
   readonly channels: readonly ChannelPort[];
@@ -28,6 +30,7 @@ export interface HarnessServiceOptions {
   readonly defaultModel?: string;
   readonly defaultEffort?: ReasoningEffort;
   readonly attachmentsDir?: string;
+  readonly attachmentMaxAgeMs?: number;
   readonly logFilePath?: string;
   readonly cronStorePath?: string;
   readonly cronTickIntervalMs?: number;
@@ -76,6 +79,14 @@ export class HarnessService {
 
   async start(): Promise<void> {
     this.stopping = false;
+    if (this.options.attachmentsDir) {
+      const maxAgeMs = this.options.attachmentMaxAgeMs ?? DEFAULT_ATTACHMENT_MAX_AGE_MS;
+      void pruneOldAttachments(this.options.attachmentsDir, maxAgeMs).then((removed) => {
+        if (removed > 0) {
+          this.logger.info("Pruned expired inbound attachments", { removed });
+        }
+      });
+    }
     for (const channel of this.channelMap.values()) {
       await this.startChannelWithRetry(channel);
       this.logger.info(`Channel "${channel.id}" started.`);

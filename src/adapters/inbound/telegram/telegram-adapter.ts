@@ -7,7 +7,6 @@ import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
 import {
   fetchBoundedBytes,
-  pruneOldAttachments,
   saveInboundAttachment,
 } from "../shared/attachments.js";
 import { chunkText } from "../shared/chunking.js";
@@ -15,12 +14,10 @@ import { chunkText } from "../shared/chunking.js";
 export interface TelegramAdapterOptions {
   readonly token: string;
   readonly attachmentsDir?: string;
-  readonly attachmentMaxAgeMs?: number;
   readonly logger?: LoggerPort;
 }
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
-const DEFAULT_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const TELEGRAM_COMMANDS = [
   { command: "help", description: "Show available harness commands" },
@@ -44,7 +41,6 @@ export class TelegramAdapter implements ChannelPort {
   private readonly bot: Bot;
   private readonly logger: LoggerPort;
   private readonly attachmentsDir: string;
-  private readonly attachmentMaxAgeMs: number;
   private running = false;
 
   constructor(private readonly options: TelegramAdapterOptions) {
@@ -52,17 +48,10 @@ export class TelegramAdapter implements ChannelPort {
     this.logger = (options.logger ?? createSilentLogger()).child("telegram");
     this.attachmentsDir =
       options.attachmentsDir ?? path.join(os.tmpdir(), "agy-harness-attachments");
-    this.attachmentMaxAgeMs = options.attachmentMaxAgeMs ?? DEFAULT_ATTACHMENT_MAX_AGE_MS;
   }
 
   async start(onMessage: MessageHandler): Promise<void> {
     if (this.running) return;
-
-    void pruneOldAttachments(this.attachmentsDir, this.attachmentMaxAgeMs).then((removed) => {
-      if (removed > 0) {
-        this.logger.info("Pruned expired Telegram attachments", { removed });
-      }
-    });
 
     this.bot.on("message", (ctx) => {
       const msg = ctx.message;

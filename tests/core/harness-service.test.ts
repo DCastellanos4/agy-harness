@@ -799,4 +799,52 @@ describe("HarnessService", () => {
       await fs.rm(rootDir, { recursive: true, force: true });
     }
   });
+
+  it("reads /logs tail cleanly past 64KB and prunes old attachments on HarnessService.start", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-tail-prune-"));
+    try {
+      const logFilePath = path.join(dir, "big.log");
+      const attachmentsDir = path.join(dir, "attachments");
+      const staleDir = path.join(attachmentsDir, "whatsapp-thread1");
+      await fs.mkdir(staleDir, { recursive: true });
+      const staleFile = path.join(staleDir, "old.png");
+      await fs.writeFile(staleFile, "stale", "utf8");
+      const oldDate = new Date(Date.now() - 10_000);
+      await fs.utimes(staleFile, oldDate, oldDate);
+
+      const bigLines = Array.from({ length: 1200 }, (_, i) => `entry-${String(i).padStart(4, "0")}-${"x".repeat(64)}`);
+      await fs.writeFile(logFilePath, `${bigLines.join("\n")}\n`, "utf8");
+
+      const whatsapp = new MemoryChannel("whatsapp");
+      const harness = new HarnessService({
+        channels: [whatsapp],
+        agent: {
+          name: "mock-agy",
+          async run() {
+            return { conversationId: "c1", text: "ok" };
+          },
+        },
+        sessionStore: new MemorySessionStore(),
+        authPolicy: ALLOW_ALL_OWNER,
+        defaultExecutionMode: "bypass",
+        attachmentsDir,
+        attachmentMaxAgeMs: 1_000,
+        logFilePath,
+        logger: createSilentLogger(),
+      });
+
+      await harness.start();
+      await new Promise((r) => setTimeout(r, 30));
+      await expect(fs.stat(staleFile)).rejects.toThrow();
+
+      await harness.handleMessage(makeMessage("whatsapp", "t1", "u1", "/logs 2"));
+      const text = whatsapp.sent[0]?.message.text ?? "";
+      expect(text).toContain("entry-1198-");
+      expect(text).toContain("entry-1199-");
+      expect(text).not.toContain("entry-1197-");
+      await harness.stop();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
 });

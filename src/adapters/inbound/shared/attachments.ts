@@ -1,10 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { sanitizePathSegment } from "../../../core/app/path-sandbox.js";
+import { pruneOldAttachments, sanitizePathSegment } from "../../../core/app/path-sandbox.js";
 
 export const MAX_INBOUND_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 export const sanitizeAttachmentName = sanitizePathSegment;
+export { pruneOldAttachments };
 
 /** Fetches a remote attachment with strict byte-size limits before buffering in memory. */
 export async function fetchBoundedBytes(
@@ -66,51 +67,4 @@ export async function saveInboundAttachment(opts: {
   const targetPath = path.join(targetDir, `${Date.now()}-${safeName}`);
   await fs.writeFile(targetPath, opts.bytes);
   return targetPath;
-}
-
-/** Deletes downloaded attachments older than `maxAgeMs` and prunes empty directories. */
-export async function pruneOldAttachments(
-  attachmentsDir: string,
-  maxAgeMs: number,
-  nowMs = Date.now(),
-): Promise<number> {
-  let removed = 0;
-  let entries: string[];
-  try {
-    entries = await fs.readdir(attachmentsDir);
-  } catch {
-    return 0;
-  }
-
-  const cutoffMs = nowMs - maxAgeMs;
-  for (const entry of entries) {
-    const fullPath = path.join(attachmentsDir, entry);
-    let stat;
-    try {
-      stat = await fs.stat(fullPath);
-    } catch {
-      continue;
-    }
-
-    if (stat.isDirectory()) {
-      removed += await pruneOldAttachments(fullPath, maxAgeMs, nowMs);
-      try {
-        const remaining = await fs.readdir(fullPath);
-        if (remaining.length === 0) {
-          await fs.rmdir(fullPath);
-        }
-      } catch {
-        // Ignore concurrent folder changes.
-      }
-    } else if (stat.isFile() && stat.mtimeMs < cutoffMs) {
-      try {
-        await fs.unlink(fullPath);
-        removed += 1;
-      } catch {
-        // Ignore locked files.
-      }
-    }
-  }
-
-  return removed;
 }

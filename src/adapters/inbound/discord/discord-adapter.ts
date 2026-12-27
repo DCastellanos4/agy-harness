@@ -15,7 +15,6 @@ import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
 import {
   fetchBoundedBytes,
-  pruneOldAttachments,
   saveInboundAttachment,
 } from "../shared/attachments.js";
 import { chunkText } from "../shared/chunking.js";
@@ -23,13 +22,11 @@ import { chunkText } from "../shared/chunking.js";
 export interface DiscordAdapterOptions {
   readonly token: string;
   readonly attachmentsDir?: string;
-  readonly attachmentMaxAgeMs?: number;
   readonly logger?: LoggerPort;
 }
 
 export const DISCORD_MAX_MESSAGE_LENGTH = 2000;
 const DISCORD_MAX_FILES_PER_MESSAGE = 10;
-const DEFAULT_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Discord Driving Adapter using Discord Gateway (WebSocket, no public webhook/domain needed).
@@ -40,7 +37,6 @@ export class DiscordAdapter implements ChannelPort {
   private readonly client: Client;
   private readonly logger: LoggerPort;
   private readonly attachmentsDir: string;
-  private readonly attachmentMaxAgeMs: number;
   private running = false;
 
   constructor(private readonly options: DiscordAdapterOptions) {
@@ -56,17 +52,10 @@ export class DiscordAdapter implements ChannelPort {
     this.logger = (options.logger ?? createSilentLogger()).child("discord");
     this.attachmentsDir =
       options.attachmentsDir ?? path.join(os.tmpdir(), "agy-harness-attachments");
-    this.attachmentMaxAgeMs = options.attachmentMaxAgeMs ?? DEFAULT_ATTACHMENT_MAX_AGE_MS;
   }
 
   async start(onMessage: MessageHandler): Promise<void> {
     if (this.running) return;
-
-    void pruneOldAttachments(this.attachmentsDir, this.attachmentMaxAgeMs).then((removed) => {
-      if (removed > 0) {
-        this.logger.info("Pruned expired Discord attachments", { removed });
-      }
-    });
 
     this.client.on(Events.Error, (err) => {
       this.logger.error("Discord client error", { error: err.message });

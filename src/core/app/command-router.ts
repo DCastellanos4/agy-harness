@@ -1,4 +1,5 @@
 import fsSync from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import type { Principal } from "../domain/auth.js";
 import type { ReplyTarget } from "../domain/message.js";
@@ -80,13 +81,15 @@ export async function handleHarnessCommand(
         replyText: "Access denied: `/logs` requires admin (`bypass`) permissions.",
       };
     }
-    if (!ctx.logFilePath || !fsSync.existsSync(ctx.logFilePath)) {
+    if (!ctx.logFilePath) {
       return { handled: true, replyText: "No log file available yet." };
     }
     const requested = Number(args[0] ?? "15");
     const count = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.trunc(requested))) : 15;
-    const lines = fsSync.readFileSync(ctx.logFilePath, "utf8").trimEnd().split(/\r?\n/);
-    const tail = lines.slice(-count).join("\n");
+    const tail = await readLogTail(ctx.logFilePath, count);
+    if (tail === null) {
+      return { handled: true, replyText: "No log file available yet." };
+    }
     return {
       handled: true,
       replyText: tail ? `\`\`\`text\n${tail}\n\`\`\`` : "Log file is empty.",
@@ -447,6 +450,37 @@ function isExistingDirectory(dirPath: string): boolean {
     return fsSync.statSync(dirPath).isDirectory();
   } catch {
     return false;
+  }
+}
+
+const LOG_TAIL_MAX_BYTES = 64 * 1024;
+
+async function readLogTail(filePath: string, lineCount: number): Promise<string | null> {
+  let handle: fs.FileHandle;
+  try {
+    handle = await fs.open(filePath, "r");
+  } catch (err) {
+    if ((err as { code?: string })?.code === "ENOENT") return null;
+    throw err;
+  }
+
+  try {
+    const stat = await handle.stat();
+    if (stat.size === 0) return "";
+    const bytesToRead = Math.min(stat.size, LOG_TAIL_MAX_BYTES);
+    const offset = stat.size - bytesToRead;
+    const buf = Buffer.allocUnsafe(bytesToRead);
+    const { bytesRead } = await handle.read(buf, 0, bytesToRead, offset);
+    let text = buf.subarray(0, bytesRead).toString("utf8");
+    if (offset > 0) {
+      const firstNewline = text.indexOf("\n");
+      if (firstNewline >= 0) {
+        text = text.slice(firstNewline + 1);
+      }
+    }
+    return text.trimEnd().split(/\r?\n/).slice(-lineCount).join("\n");
+  } finally {
+    await handle.close();
   }
 }
 

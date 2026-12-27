@@ -7,7 +7,7 @@ import type { IncomingMessage, OutgoingMessage, ReplyTarget } from "../../../cor
 import type { ChannelPort, MessageHandler } from "../../../core/ports/channel-port.js";
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
-import { pruneOldAttachments, saveInboundAttachment } from "../shared/attachments.js";
+import { saveInboundAttachment } from "../shared/attachments.js";
 import {
   extractCleanEmailBody,
   hasPassingEmailAuth,
@@ -26,11 +26,9 @@ export interface EmailAdapterOptions {
   readonly subjectPrefix?: string;
   readonly pollIntervalMs?: number;
   readonly attachmentsDir?: string;
-  readonly attachmentMaxAgeMs?: number;
   readonly logger?: LoggerPort;
 }
 
-const DEFAULT_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_TRACKED_MESSAGE_IDS = 1_000;
 
 /**
@@ -45,7 +43,6 @@ export class EmailAdapter implements ChannelPort {
   private readonly smtpPort: number;
   private readonly pollIntervalMs: number;
   private readonly attachmentsDir: string;
-  private readonly attachmentMaxAgeMs: number;
   private readonly logger: LoggerPort;
 
   private readonly transporter: Transporter;
@@ -64,7 +61,6 @@ export class EmailAdapter implements ChannelPort {
     this.pollIntervalMs = options.pollIntervalMs ?? 20_000;
     this.attachmentsDir =
       options.attachmentsDir ?? path.join(os.tmpdir(), "agy-harness-attachments");
-    this.attachmentMaxAgeMs = options.attachmentMaxAgeMs ?? DEFAULT_ATTACHMENT_MAX_AGE_MS;
     this.logger = (options.logger ?? createSilentLogger()).child("gmail");
 
     this.transporter = nodemailer.createTransport({
@@ -81,12 +77,6 @@ export class EmailAdapter implements ChannelPort {
   async start(onMessage: MessageHandler): Promise<void> {
     if (this.running) return;
     this.onMessage = onMessage;
-
-    void pruneOldAttachments(this.attachmentsDir, this.attachmentMaxAgeMs).then((removed) => {
-      if (removed > 0) {
-        this.logger.info("Pruned expired email attachments", { removed });
-      }
-    });
 
     await this.transporter.verify();
     await this.ensureImapConnected();

@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-green.svg" alt="Node.js 24+"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-ESM-3178C6.svg" alt="TypeScript ESM"></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/Tests-61%20automated-brightgreen.svg" alt="61 automated tests"></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/Tests-63%20automated-brightgreen.svg" alt="63 automated tests"></a>
 </p>
 
 **agy-harness** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using **Google Antigravity (`agy`)** or **OpenCode (`opencode`)** as its local execution engine.
@@ -99,7 +99,7 @@ flowchart LR
 GitHub Actions (`.github/workflows/ci.yml`) runs on both `ubuntu-latest` and `windows-latest` for every push and pull request to `main`/`master`, verifying:
 1. `npm run typecheck` (`tsc --noEmit`)
 2. `npm run build` (`tsc`)
-3. `npm test` (`vitest run` across 16 test suites / 61 automated tests)
+3. `npm test` (`vitest run` across 16 test suites / 63 automated tests)
 
 ---
 
