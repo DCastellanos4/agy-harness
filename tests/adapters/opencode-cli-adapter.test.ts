@@ -46,11 +46,11 @@ describe("OpenCodeCliAdapter", () => {
   it("builds args for plan/accept-edits and bypass modes", () => {
     expect(
       buildOpenCodeArgs({
-        prompt: "Inspect repo",
+        prompt: "--help",
         workspaceDir: "/repo",
         executionMode: "plan",
       }),
-    ).toEqual(["run", "--format", "json", "Inspect repo"]);
+    ).toEqual(["run", "--format", "json", "--", "--help"]);
 
     expect(
       buildOpenCodeArgs({
@@ -69,6 +69,7 @@ describe("OpenCodeCliAdapter", () => {
       "ses_123",
       "--model",
       "anthropic/claude-sonnet-5-5",
+      "--",
       "Fix bug",
     ]);
   });

@@ -747,4 +747,56 @@ describe("HarnessService", () => {
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("clamps stale session workspaceDir when principal allowedWorkspaces shrinks", async () => {
+    const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-clamp-"));
+    const mainWs = path.join(rootDir, "main");
+    const revokedWs = path.join(rootDir, "revoked");
+    await fs.mkdir(mainWs, { recursive: true });
+    await fs.mkdir(revokedWs, { recursive: true });
+
+    try {
+      const telegram = new MemoryChannel("telegram");
+      const store = new MemorySessionStore();
+      await store.save({
+        threadKey: "tenant:telegram:chat-1",
+        ownerId: "tenant",
+        conversationId: "old-conv-revoked",
+        executionMode: "accept-edits",
+        workspaceDir: revokedWs,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      const seenInputs: AgentRunInput[] = [];
+      const harness = new HarnessService({
+        channels: [telegram],
+        agent: {
+          name: "mock-agy",
+          async run(input) {
+            seenInputs.push(input);
+            return { conversationId: "new-conv-main", text: "ok" };
+          },
+        },
+        sessionStore: store,
+        authPolicy: {
+          authorize: () => ({
+            id: "tenant",
+            workspaceDir: mainWs,
+            allowedWorkspaces: [mainWs],
+            allowedModes: EXECUTION_MODES,
+          }),
+        },
+        defaultExecutionMode: "accept-edits",
+        logger: createSilentLogger(),
+      });
+
+      await harness.handleMessage(makeMessage("telegram", "chat-1", "u1", "hello"));
+      expect(seenInputs).toHaveLength(1);
+      expect(seenInputs[0]?.workspaceDir).toBe(mainWs);
+      expect(seenInputs[0]?.conversationId).toBeUndefined();
+    } finally {
+      await fs.rm(rootDir, { recursive: true, force: true });
+    }
+  });
 });

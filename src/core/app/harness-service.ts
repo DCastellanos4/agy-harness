@@ -200,7 +200,9 @@ export class HarnessService {
         principal,
         this.options.defaultExecutionMode,
       );
-      const workspaceDir = existing?.workspaceDir ?? principal.workspaceDir;
+      const workspaceDir = resolveAllowedWorkspace(existing?.workspaceDir, principal);
+      const workspaceClamped =
+        Boolean(existing?.workspaceDir) && workspaceDir !== existing!.workspaceDir;
       const model = existing?.model ?? this.options.defaultModel;
 
       await this.executeAgentTurn({
@@ -209,7 +211,7 @@ export class HarnessService {
         threadKey,
         principal,
         promptText: effectiveText,
-        conversationId: existing?.conversationId,
+        conversationId: workspaceClamped ? undefined : existing?.conversationId,
         createdAt: existing?.createdAt,
         executionMode,
         workspaceDir,
@@ -241,12 +243,7 @@ export class HarnessService {
       defaultMode: job.executionMode,
     };
 
-    const allowedRoots = effectivePrincipal.allowedWorkspaces?.length
-      ? effectivePrincipal.allowedWorkspaces
-      : [effectivePrincipal.workspaceDir];
-    const workspaceDir = isWithinAllowedRoots(job.workspaceDir, allowedRoots)
-      ? job.workspaceDir
-      : effectivePrincipal.workspaceDir;
+    const workspaceDir = resolveAllowedWorkspace(job.workspaceDir, effectivePrincipal);
     const executionMode = resolveEffectiveMode(
       job.executionMode,
       effectivePrincipal,
@@ -477,6 +474,16 @@ export class HarnessService {
     const timer = setInterval(trigger, this.typingIntervalMs);
     return () => clearInterval(timer);
   }
+}
+
+function resolveAllowedWorkspace(requested: string | undefined, principal: Principal): string {
+  if (!requested) {
+    return principal.workspaceDir;
+  }
+  const allowedRoots = principal.allowedWorkspaces?.length
+    ? principal.allowedWorkspaces
+    : [principal.workspaceDir];
+  return isWithinAllowedRoots(requested, allowedRoots) ? requested : principal.workspaceDir;
 }
 
 function resolveEffectiveMode(

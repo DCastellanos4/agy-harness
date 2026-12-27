@@ -53,6 +53,8 @@ describe("EnvAllowlistPolicy", () => {
       whatsappAllowedIds: ["+34 612-345-678"],
     });
     expect(policy.authorize(msg("whatsapp", "34612345678"))?.id).toBe("owner");
+    expect(policy.authorize(msg("whatsapp", "+34 612-345-678"))?.id).toBe("owner");
+    expect(policy.authorize(msg("whatsapp", "34612345678:12@s.whatsapp.net"))?.id).toBe("owner");
     expect(policy.authorize(msg("whatsapp", "34699999999"))).toBeNull();
   });
 

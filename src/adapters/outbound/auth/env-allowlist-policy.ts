@@ -104,10 +104,13 @@ export class EnvAllowlistPolicy implements AuthPolicyPort {
       );
     }
 
+    const rawSender = message.senderId.trim();
     const candidate =
       message.target.channel === "gmail"
-        ? message.senderId.trim().toLowerCase()
-        : message.senderId.trim();
+        ? rawSender.toLowerCase()
+        : message.target.channel === "whatsapp"
+          ? normalizeWhatsAppId(rawSender)
+          : rawSender;
 
     if (!candidate) {
       return null;

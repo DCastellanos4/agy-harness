@@ -48,7 +48,7 @@ export function buildOpenCodeArgs(input: AgentRunInput): string[] {
     args.push("--model", input.model);
   }
 
-  args.push(input.prompt);
+  args.push("--", input.prompt);
   return args;
 }
 
