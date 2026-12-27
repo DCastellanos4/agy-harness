@@ -706,4 +706,45 @@ describe("HarnessService", () => {
       await fs.rm(cronDir, { recursive: true, force: true });
     }
   });
+
+  it("enforces admin-only /logs and returns the requested tail lines", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-logs-"));
+    try {
+      const logFilePath = path.join(dir, "harness.log");
+      await fs.writeFile(logFilePath, "line-1\nline-2\nline-3\nline-4\n", "utf8");
+
+      const telegram = new MemoryChannel("telegram");
+      let currentRole: "guest" | "admin" = "guest";
+
+      const harness = new HarnessService({
+        channels: [telegram],
+        agent: {
+          name: "mock-agy",
+          async run() {
+            return { conversationId: "c1", text: "ok" };
+          },
+        },
+        sessionStore: new MemorySessionStore(),
+        authPolicy: {
+          authorize: () =>
+            currentRole === "guest"
+              ? { id: "guest", workspaceDir: dir, allowedModes: ["plan"] }
+              : { id: "admin", workspaceDir: dir, allowedModes: EXECUTION_MODES },
+        },
+        defaultExecutionMode: "accept-edits",
+        logFilePath,
+        logger: createSilentLogger(),
+      });
+
+      await harness.handleMessage(makeMessage("telegram", "c1", "u1", "/logs 2"));
+      expect(telegram.sent[0]?.message.text).toContain("Access denied");
+
+      currentRole = "admin";
+      await harness.handleMessage(makeMessage("telegram", "c1", "u2", "/logs 2"));
+      expect(telegram.sent[1]?.message.text).toContain("line-3\nline-4");
+      expect(telegram.sent[1]?.message.text).not.toContain("line-1");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
 });

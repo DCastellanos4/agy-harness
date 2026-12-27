@@ -18,6 +18,7 @@ export interface CommandContext {
   readonly agentName: string;
   readonly defaultExecutionMode: ExecutionMode;
   readonly defaultModel?: string;
+  readonly logFilePath?: string;
   readonly sessionStore: SessionStorePort;
   readonly cronScheduler?: CronScheduler;
 }
@@ -65,9 +66,30 @@ export async function handleHarnessCommand(
         "• /workspace [path|default] — Inspect or switch workspace (within allowed roots)",
         "• /new (or /reset) — Start a fresh conversation (preserves mode/workspace)",
         "• /session <id> — Attach this thread to an existing Antigravity conversationId",
-        "• /cron [list|add <5-fields> <prompt>|rm <id>] — Schedule recurring tasks",
+        "• /cron [list|add <5-fields> <prompt>|pause <id>|resume <id>|rm <id>] — Schedule recurring tasks",
+        "• /logs [lines] — Show recent harness log lines (admin only)",
         "• /cancel — Abort the currently running turn for this thread",
       ].join("\n"),
+    };
+  }
+
+  if (command === "/logs") {
+    if (!ctx.principal.allowedModes.includes("bypass")) {
+      return {
+        handled: true,
+        replyText: "Access denied: `/logs` requires admin (`bypass`) permissions.",
+      };
+    }
+    if (!ctx.logFilePath || !fsSync.existsSync(ctx.logFilePath)) {
+      return { handled: true, replyText: "No log file available yet." };
+    }
+    const requested = Number(args[0] ?? "15");
+    const count = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.trunc(requested))) : 15;
+    const lines = fsSync.readFileSync(ctx.logFilePath, "utf8").trimEnd().split(/\r?\n/);
+    const tail = lines.slice(-count).join("\n");
+    return {
+      handled: true,
+      replyText: tail ? `\`\`\`text\n${tail}\n\`\`\`` : "Log file is empty.",
     };
   }
 
@@ -321,7 +343,7 @@ export async function handleHarnessCommand(
       }
       const lines = jobs.map(
         (j) =>
-          `• \`${j.id}\` | \`${j.cronExpr}\` | ${j.target.channel} | ${j.prompt.slice(0, 60)}${j.prompt.length > 60 ? "..." : ""}`,
+          `• \`${j.id}\`${j.paused ? " [PAUSED]" : ""} | \`${j.cronExpr}\` | ${j.target.channel} | ${j.prompt.slice(0, 60)}${j.prompt.length > 60 ? "..." : ""}`,
       );
       return { handled: true, replyText: `Scheduled cron jobs:\n${lines.join("\n")}` };
     }
@@ -365,6 +387,21 @@ export async function handleHarnessCommand(
       };
     }
 
+    if (action === "pause" || action === "resume") {
+      const id = args[1]?.trim();
+      if (!id) {
+        return { handled: true, replyText: `Usage: \`/cron ${action} <job-id>\`` };
+      }
+      const paused = action === "pause";
+      const ok = await ctx.cronScheduler.setPaused(ctx.principal.id, id, paused);
+      return {
+        handled: true,
+        replyText: ok
+          ? `${paused ? "Paused" : "Resumed"} cron job \`${id}\`.`
+          : `Cron job \`${id}\` not found for user \`${ctx.principal.id}\`.`,
+      };
+    }
+
     if (action === "rm" || action === "del" || action === "delete") {
       const id = args[1]?.trim();
       if (!id) {
@@ -382,7 +419,7 @@ export async function handleHarnessCommand(
     return {
       handled: true,
       replyText:
-        "Usage: `/cron list`, `/cron add <min hour dom mon dow> <prompt>`, or `/cron rm <id>`",
+        "Usage: `/cron list`, `/cron add <min hour dom mon dow> <prompt>`, `/cron pause <id>`, `/cron resume <id>`, or `/cron rm <id>`",
     };
   }
 

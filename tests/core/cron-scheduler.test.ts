@@ -153,9 +153,70 @@ describe("CronScheduler", () => {
       id: "m3",
       target: { channel: "discord", threadId: "ch-99" },
       senderId: "5224",
+      text: `/cron pause ${idMatch![1]}`,
+      receivedAt: new Date(),
+    });
+    expect(discord.sent[2]?.message.text).toContain("Paused cron job");
+
+    await harness.handleMessage({
+      id: "m4",
+      target: { channel: "discord", threadId: "ch-99" },
+      senderId: "5224",
+      text: "/cron list",
+      receivedAt: new Date(),
+    });
+    expect(discord.sent[3]?.message.text).toContain("[PAUSED]");
+
+    await harness.handleMessage({
+      id: "m5",
+      target: { channel: "discord", threadId: "ch-99" },
+      senderId: "5224",
+      text: `/cron resume ${idMatch![1]}`,
+      receivedAt: new Date(),
+    });
+    expect(discord.sent[4]?.message.text).toContain("Resumed cron job");
+
+    await harness.handleMessage({
+      id: "m6",
+      target: { channel: "discord", threadId: "ch-99" },
+      senderId: "5224",
       text: `/cron rm ${idMatch![1]}`,
       receivedAt: new Date(),
     });
-    expect(discord.sent[2]?.message.text).toContain("Removed cron job");
+    expect(discord.sent[5]?.message.text).toContain("Removed cron job");
+  });
+
+  it("skips paused jobs during tick until resumed", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-cron-pause-"));
+    tempDirs.push(dir);
+    const cronPath = path.join(dir, "crons.json");
+
+    const triggered: string[] = [];
+    const scheduler = new CronScheduler(
+      cronPath,
+      async (job) => {
+        triggered.push(job.id);
+      },
+      createSilentLogger(),
+    );
+
+    const job = await scheduler.add({
+      ownerId: "david",
+      threadKey: "david:telegram:c1",
+      target: { channel: "telegram", threadId: "c1" },
+      cronExpr: "* * * * *",
+      prompt: "Ping",
+      workspaceDir: dir,
+      executionMode: "accept-edits",
+    });
+
+    expect(await scheduler.setPaused("other", job.id, true)).toBe(false);
+    expect(await scheduler.setPaused("david", job.id, true)).toBe(true);
+    expect(await scheduler.tick(new Date(2026, 11, 26, 14, 31, 0))).toBe(0);
+    expect(triggered).toEqual([]);
+
+    expect(await scheduler.setPaused("david", job.id, false)).toBe(true);
+    expect(await scheduler.tick(new Date(2026, 11, 26, 14, 32, 0))).toBe(1);
+    expect(triggered).toEqual([job.id]);
   });
 });

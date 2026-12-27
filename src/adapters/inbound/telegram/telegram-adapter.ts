@@ -25,11 +25,13 @@ const DEFAULT_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const TELEGRAM_COMMANDS = [
   { command: "help", description: "Show available harness commands" },
   { command: "status", description: "Show user, session, mode, model, and workspace" },
+  { command: "new", description: "Start a fresh conversation" },
+  { command: "session", description: "Attach this thread to an existing conversationId" },
   { command: "mode", description: "Switch mode (accept-edits, auto, plan, yolo)" },
   { command: "model", description: "Switch model for this thread" },
   { command: "workspace", description: "Switch workspace within allowed roots" },
-  { command: "new", description: "Start a fresh Antigravity conversation" },
-  { command: "session", description: "Attach thread to an existing conversationId" },
+  { command: "cron", description: "Manage recurring scheduled tasks" },
+  { command: "logs", description: "Show recent harness logs (admin only)" },
   { command: "cancel", description: "Abort the active agent turn" },
 ];
 

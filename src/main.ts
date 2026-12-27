@@ -102,6 +102,7 @@ async function main(): Promise<void> {
     defaultModel: config.defaultModel,
     defaultEffort: config.defaultEffort,
     attachmentsDir: config.attachmentsDir,
+    logFilePath: config.logFilePath,
     cronStorePath: config.cronStorePath,
     maxRequestsPerMinute: config.maxRequestsPerMinute,
     logger,

@@ -28,6 +28,7 @@ export interface HarnessServiceOptions {
   readonly defaultModel?: string;
   readonly defaultEffort?: ReasoningEffort;
   readonly attachmentsDir?: string;
+  readonly logFilePath?: string;
   readonly cronStorePath?: string;
   readonly cronTickIntervalMs?: number;
   readonly maxRequestsPerMinute?: number;
@@ -168,6 +169,7 @@ export class HarnessService {
         agentName: this.options.agent.name,
         defaultExecutionMode: this.options.defaultExecutionMode,
         defaultModel: this.options.defaultModel,
+        logFilePath: this.options.logFilePath,
         sessionStore: this.options.sessionStore,
         cronScheduler: this.cronScheduler,
       });

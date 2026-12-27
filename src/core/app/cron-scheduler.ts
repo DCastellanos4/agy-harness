@@ -15,6 +15,7 @@ export interface CronJobRecord {
   readonly workspaceDir: string;
   readonly executionMode: ExecutionMode;
   readonly model?: string;
+  readonly paused?: boolean;
   readonly createdAt: string;
   readonly lastRunMinute?: string;
 }
@@ -145,13 +146,25 @@ export class CronScheduler {
     return removed;
   }
 
+  async setPaused(ownerId: string, id: string, paused: boolean): Promise<boolean> {
+    let updated = false;
+    await this.enqueueWrite(() => {
+      const existing = this.jobs!.get(id);
+      if (existing && existing.ownerId === ownerId) {
+        this.jobs!.set(id, { ...existing, paused });
+        updated = true;
+      }
+    });
+    return updated;
+  }
+
   async tick(now = new Date()): Promise<number> {
     await this.load();
     const key = formatMinuteKey(now);
     const due: CronJobRecord[] = [];
 
     for (const job of this.jobs!.values()) {
-      if (job.lastRunMinute !== key && matchesCron(job.cronExpr, now)) {
+      if (!job.paused && job.lastRunMinute !== key && matchesCron(job.cronExpr, now)) {
         due.push(job);
       }
     }

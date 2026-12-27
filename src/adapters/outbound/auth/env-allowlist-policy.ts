@@ -45,15 +45,16 @@ interface CompiledPrincipalRule {
  * optional Antigravity home profile, and isolated session namespace).
  */
 export class EnvAllowlistPolicy implements AuthPolicyPort {
-  private readonly rules: CompiledPrincipalRule[] = [];
+  private rules: CompiledPrincipalRule[] = [];
   private readonly fallbackOwnerPrincipal?: Principal;
+  private readonly usersFilePath?: string;
+  private lastLoadedMtimeMs = -1;
 
   constructor(config: MultiUserAuthConfig) {
-    if (config.usersFilePath && fsSync.existsSync(config.usersFilePath)) {
-      const fileUsers = loadUsersFileStrict(config.usersFilePath);
-      for (const user of fileUsers) {
-        this.rules.push(compileUserRule(user));
-      }
+    this.usersFilePath = config.usersFilePath;
+
+    if (this.usersFilePath && fsSync.existsSync(this.usersFilePath)) {
+      this.loadFromUsersFile(this.usersFilePath, true);
       return;
     }
 
@@ -90,6 +91,7 @@ export class EnvAllowlistPolicy implements AuthPolicyPort {
   }
 
   authorize(message: IncomingMessage): Principal | null {
+    this.reloadUsersIfChanged();
     if (message.target.channel === "cli") {
       return (
         this.rules[0]?.principal ??
@@ -121,6 +123,7 @@ export class EnvAllowlistPolicy implements AuthPolicyPort {
   }
 
   getPrincipalById(principalId: string): Principal | null {
+    this.reloadUsersIfChanged();
     const match = this.rules.find((r) => r.principal.id === principalId);
     if (match) {
       return match.principal;
@@ -133,6 +136,31 @@ export class EnvAllowlistPolicy implements AuthPolicyPort {
       return this.fallbackOwnerPrincipal;
     }
     return null;
+  }
+
+  private reloadUsersIfChanged(): void {
+    if (!this.usersFilePath) return;
+    try {
+      const stat = fsSync.statSync(this.usersFilePath);
+      if (stat.mtimeMs !== this.lastLoadedMtimeMs) {
+        this.loadFromUsersFile(this.usersFilePath, false);
+      }
+    } catch {
+      // Keep last valid rules if users.json is transiently locked/unavailable.
+    }
+  }
+
+  private loadFromUsersFile(filePath: string, throwOnError: boolean): void {
+    try {
+      const stat = fsSync.statSync(filePath);
+      const fileUsers = loadUsersFileStrict(filePath);
+      this.rules = fileUsers.map(compileUserRule);
+      this.lastLoadedMtimeMs = stat.mtimeMs;
+    } catch (err) {
+      if (throwOnError) {
+        throw err;
+      }
+    }
   }
 }
 

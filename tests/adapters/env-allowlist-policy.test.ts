@@ -108,4 +108,58 @@ describe("EnvAllowlistPolicy", () => {
         }),
     ).toThrow(/Invalid user entry at index 0/);
   });
+
+  it("hot-reloads users.json when file mtime/contents change on disk", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-hotreload-"));
+    tempDirs.push(dir);
+    const usersPath = path.join(dir, "users.json");
+
+    await fs.writeFile(
+      usersPath,
+      JSON.stringify([
+        {
+          id: "david",
+          workspaceDir: path.join(dir, "david-ws"),
+          allowedModes: ["accept-edits", "bypass"],
+          channels: { telegram: ["101"] },
+        },
+      ]),
+      "utf8",
+    );
+
+    const policy = new EnvAllowlistPolicy({
+      usersFilePath: usersPath,
+      fallbackOwnerWorkspaceDir: "/unused",
+      fallbackOwnerDefaultMode: "accept-edits",
+    });
+
+    expect(policy.authorize(msg("telegram", "101"))?.id).toBe("david");
+    expect(policy.authorize(msg("telegram", "202"))).toBeNull();
+
+    // Update users.json with a newer mtime (explicit bump avoids coarse filesystem timestamp ties)
+    await new Promise((r) => setTimeout(r, 25));
+    await fs.writeFile(
+      usersPath,
+      JSON.stringify([
+        {
+          id: "david",
+          workspaceDir: path.join(dir, "david-ws"),
+          allowedModes: ["accept-edits"],
+          channels: { telegram: ["101"] },
+        },
+        {
+          id: "friend",
+          workspaceDir: path.join(dir, "friend-ws"),
+          allowedModes: ["plan"],
+          channels: { telegram: ["202"] },
+        },
+      ]),
+      "utf8",
+    );
+    const future = new Date(Date.now() + 2000);
+    await fs.utimes(usersPath, future, future);
+
+    expect(policy.authorize(msg("telegram", "202"))?.id).toBe("friend");
+    expect(policy.getPrincipalById("david")?.allowedModes).toEqual(["accept-edits"]);
+  });
 });
