@@ -51,7 +51,26 @@ All remote channels use outbound connections (long-polling, Gateway WebSocket, o
 
 ---
 
-## 3. Gmail / Email (`imapflow` + `nodemailer`)
+## 3. WhatsApp (`@whiskeysockets/baileys`)
+
+Uses WhatsApp Web's multi-device protocol as a linked companion device—no Meta Business API approval required.
+
+1. Enable WhatsApp in `.env` and add authorized phone numbers with country code (or configure `"whatsapp"` in `users.json`):
+   ```ini
+   ENABLE_WHATSAPP=true
+   WHATSAPP_AUTH_DIR=./data/whatsapp-auth
+   ALLOWLIST_WHATSAPP=34612345678
+   ```
+2. Run interactively **once** (`npm run dev` or `npm run build && npm run start`) and scan the terminal QR code under **WhatsApp -> Linked Devices -> Link a Device**.
+3. Credentials persist in `WHATSAPP_AUTH_DIR`, so future daemon runs (`npm run daemon:start`) reconnect automatically without re-scanning.
+
+**Notes:**
+- Phone numbers accept E.164 (`+34 612-345-678`), bare digits (`34612345678`), or full `@s.whatsapp.net` JIDs.
+- Supports text, images, documents, audio, and video attachments (`<= 20 MB`), plus chunked replies (`<= 4096` chars).
+
+---
+
+## 4. Gmail / Email (`imapflow` + `nodemailer`)
 
 Using a dedicated Gmail mailbox for the agent (e.g. `myagent@gmail.com`) is recommended so personal mail stays separate. If sharing an inbox, set `EMAIL_SUBJECT_PREFIX` to filter agent requests.
 
@@ -78,9 +97,9 @@ Using a dedicated Gmail mailbox for the agent (e.g. `myagent@gmail.com`) is reco
 
 ---
 
-## 4. Multi-User Sandboxing (`users.json`)
+## 5. Multi-User Sandboxing (`users.json`)
 
-When `users.json` exists in the repository root (or at `USERS_CONFIG_PATH`), it replaces single-owner `.env` `ALLOWLIST_*` rules. Copy `users.example.json` to `users.json`:
+When `users.json` exists in the repository root (or at `USERS_CONFIG_PATH`), it replaces single-owner `.env` `ALLOWLIST_*` rules and **hot-reloads automatically** when edited (no daemon restart required). Copy `users.example.json` to `users.json`:
 
 ```json
 [

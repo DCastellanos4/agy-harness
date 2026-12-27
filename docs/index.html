@@ -53,17 +53,17 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
 ##  ## ##  ##   ##      ##  ## ##  ## ##  ## ## ### ##         ##     ##
 ##  ##  ####    ##      ##  ## ##  ## ##  ## ##  ## ######  ####   ####</pre>
 <p class="tag">Your Antigravity CLI, from any chat.</p>
-<p class="sub">Hexagonal TypeScript harness for Google Antigravity (<code>agy</code>).<br>Telegram. Discord. Gmail. Built-in cron. Multi-user isolation.</p>
+<p class="sub">Hexagonal TypeScript harness for Google Antigravity (<code>agy</code>).<br>Telegram. Discord. WhatsApp. Gmail. Built-in cron. Multi-user isolation.</p>
 
 <a class="cta" href="https://github.com/DCastellanos4/agy-harness">[ VIEW REPOSITORY ON GITHUB ]</a>
 <p class="dim">Zero open ports. All channels connect outbound via polling, WebSocket, or IMAP/SMTP.</p>
 
 <h2><span class="n">Entry 01</span>Numbers</h2>
 <pre class="stats">
-   4  inbound channels (Telegram, Discord, Gmail, CLI REPL)
+   5  inbound channels (Telegram, Discord, WhatsApp, Gmail, CLI REPL)
    2  agent engines (Antigravity CLI, OpenCode CLI)
-   9  slash commands (/help, /status, /mode, /model, /workspace, /new, /session, /cron, /cancel)
-  13  test files (48 automated tests via Vitest)
+  10  slash commands (/help, /status, /mode, /model, /workspace, /new, /session, /cron, /logs, /cancel)
+  16  test files (61 automated tests via Vitest)
 </pre>
 
 <h2><span class="n">Entry 02</span>In use <span class="dim">(illustrative)</span></h2>
@@ -92,12 +92,12 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
 
 <h2><span class="n">Entry 03</span>How it works</h2>
 <pre class="code">
-  Telegram (polling)   Discord (Gateway)   Gmail (IMAP/SMTP)   CLI REPL
-         \                    |                   |               /
-          +-------------------+-------------------+--------------+
+  Telegram (polling)   Discord (Gateway)   WhatsApp (Baileys)   Gmail (IMAP/SMTP)   CLI REPL
+         \                    |                   |                    |               /
+          +-------------------+-------------------+--------------------+--------------+
                               |
                               v
-                    [ EnvAllowlistPolicy ]  (fail-closed: users.json / .env)
+                    [ EnvAllowlistPolicy ]  (fail-closed: hot-reload users.json / .env)
                               |
                               v
                     [ HarnessService ]      (ThreadQueue + RateLimit + Recovery)
@@ -141,7 +141,16 @@ ALLOWLIST_TELEGRAM=123456789</code></pre>
 <pre class="code"><code>DISCORD_BOT_TOKEN=your_discord_bot_token
 ALLOWLIST_DISCORD=123456789012345678</code></pre>
 
-<h3>3. Gmail / Email (IMAP IDLE + SMTP)</h3>
+<h3>3. WhatsApp (@whiskeysockets/baileys)</h3>
+<ol>
+  <li>Enable WhatsApp and add authorized phone numbers with country code in <code>.env</code>:</li>
+</ol>
+<pre class="code"><code>ENABLE_WHATSAPP=true
+WHATSAPP_AUTH_DIR=./data/whatsapp-auth
+ALLOWLIST_WHATSAPP=34612345678</code></pre>
+<p class="dim">Run <code>npm run dev</code> or <code>npm run start</code> interactively once to scan the terminal QR code; credentials persist for background daemon restarts.</p>
+
+<h3>4. Gmail / Email (IMAP IDLE + SMTP)</h3>
 <ol>
   <li>Use a dedicated Gmail mailbox (recommended) or set <code>EMAIL_SUBJECT_PREFIX</code> if sharing a personal inbox.</li>
   <li>Enable <b>2-Step Verification</b> on that Google account and create an <b>App Password</b> under <em>Security &rarr; App Passwords</em>.</li>
@@ -157,7 +166,7 @@ EMAIL_POLL_INTERVAL_MS=20000
 ALLOWLIST_GMAIL=you@gmail.com</code></pre>
 <p class="dim">Gmail threads stay linked via <code>X-GM-THRID</code> (<code>gm-&lt;threadId&gt;</code>) and <code>In-Reply-To</code>/<code>References</code>. Replying to a bot email resumes the exact <code>agy --conversation</code>.</p>
 
-<h3>4. Multi-User Sandboxing (users.json)</h3>
+<h3>5. Multi-User Sandboxing (users.json)</h3>
 <p>Copy <code>users.example.json</code> to <code>users.json</code> to give each person isolated workspaces, allowed execution modes, or separate Antigravity profiles (<code>agyHome</code>):</p>
 <pre class="code"><code>[
   {
@@ -169,6 +178,7 @@ ALLOWLIST_GMAIL=you@gmail.com</code></pre>
     "channels": {
       "telegram": ["123456789"],
       "discord": ["123456789012345678"],
+      "whatsapp": ["34612345678"],
       "gmail": ["owner@gmail.com"]
     }
   }
@@ -185,7 +195,9 @@ ALLOWLIST_GMAIL=you@gmail.com</code></pre>
 /session &lt;conversationId&gt;       Attach thread to your own existing session
 /cron list                      Show your scheduled jobs
 /cron add 0 9 * * * &lt;prompt&gt;    Run prompt on a 5-field local cron schedule
+/cron pause|resume &lt;id&gt;         Pause or resume a scheduled job
 /cron rm &lt;id&gt;                   Delete one of your scheduled jobs
+/logs [lines]                   Show recent redacted log lines (bypass admin only)
 /cancel                         Abort the active turn in this thread
 </pre>
 <p>Run <code>npm run doctor</code> to verify Node, <code>agy</code>, configured channels, and daemon PID, then install the background service with <code>npm run daemon:install &amp;&amp; npm run daemon:start</code>.</p>

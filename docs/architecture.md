@@ -8,8 +8,8 @@
 |---|---|---|
 | **Domain** | `src/core/domain/` | Value objects and typed errors (`IncomingMessage`, `OutgoingMessage`, `ReplyTarget`, `Principal`, `SessionRecord`, `ExecutionMode`). |
 | **Ports** | `src/core/ports/` | Pure interfaces (`ChannelPort`, `AgentPort`, `AuthPolicyPort`, `SessionStorePort`, `LoggerPort`). |
-| **Application Core** | `src/core/app/` | `HarnessService`, `CommandRouter`, `CronScheduler`, `ThreadQueue`, `extractOutboundAttachments`. |
-| **Driving Adapters (Inbound)** | `src/adapters/inbound/` | `TelegramAdapter`, `DiscordAdapter`, `EmailAdapter`, `CliReplAdapter`, plus shared `attachments.ts` and `chunking.ts`. |
+| **Application Core** | `src/core/app/` | `HarnessService`, `CommandRouter`, `CronScheduler`, `ThreadQueue`, `path-sandbox.ts`, `extractOutboundAttachments`. |
+| **Driving Adapters (Inbound)** | `src/adapters/inbound/` | `TelegramAdapter`, `DiscordAdapter`, `WhatsAppAdapter`, `EmailAdapter`, `CliReplAdapter`, plus shared `attachments.ts` and `chunking.ts`. |
 | **Driven Adapters (Outbound)** | `src/adapters/outbound/` | `AntigravityCliAdapter`, `OpenCodeCliAdapter`, `EnvAllowlistPolicy`, `JsonSessionStore`, `StructuredLogger`, `pid-lock.ts`, `cli-process.ts`. |
 | **Composition Root & CLI** | `src/bootstrap/`, `src/main.ts`, `src/cli/` | `.env` loader, typed config validation, `doctor` diagnostics, and cross-platform `daemon` manager. |
 

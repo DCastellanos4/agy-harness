@@ -9,14 +9,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-green.svg" alt="Node.js 24+"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-ESM-3178C6.svg" alt="TypeScript ESM"></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/Tests-48%20automated-brightgreen.svg" alt="48 automated tests"></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/Tests-61%20automated-brightgreen.svg" alt="61 automated tests"></a>
 </p>
 
 **agy-harness** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using **Google Antigravity (`agy`)** or **OpenCode (`opencode`)** as its local execution engine.
 
-Message your local Antigravity workspace from **Telegram**, **Discord**, **Gmail (IMAP/SMTP)**, or the **CLI REPL**, and receive replies strictly in the **exact originating channel and thread**—with persistent `conversationId` continuity, per-user sandboxing, multi-line slash commands, built-in `/cron` scheduling, rotating redacted logs, and cross-platform background daemon auto-start.
+Message your local Antigravity workspace from **Telegram**, **Discord**, **WhatsApp**, **Gmail (IMAP/SMTP)**, or the **CLI REPL**, and receive replies strictly in the **exact originating channel and thread**—with persistent `conversationId` continuity, per-user sandboxing, multi-line slash commands, built-in `/cron` scheduling, rotating redacted logs, and cross-platform background daemon auto-start.
 
-**Documentation:** service connection guides (Telegram, Discord, Gmail, `users.json`), architecture, security model, and command reference live on the [project documentation site](https://dcastellanos4.github.io/agy-harness/) and in [docs/](docs/README.md).
+**Documentation:** service connection guides (Telegram, Discord, WhatsApp, Gmail, `users.json`), architecture, security model, and command reference live on the [project documentation site](https://dcastellanos4.github.io/agy-harness/) and in [docs/](docs/README.md).
 
 ---
 
@@ -29,26 +29,28 @@ flowchart LR
     subgraph Inbound["Inbound Driving Adapters"]
         TG["Telegram (grammy long-polling)"]
         DC["Discord (discord.js Gateway)"]
+        WA["WhatsApp (Baileys Web)"]
         GM["Gmail / Email (IMAP IDLE + SMTP)"]
         CLI["CLI REPL (local stdin/stdout)"]
     end
 
     subgraph Core["Hexagonal Core (src/core)"]
         HS["HarnessService<br/>(ThreadQueue + RateLimiter + Turn Recovery)"]
-        CR["CommandRouter<br/>(/mode, /workspace, /cron, multi-line)"]
+        CR["CommandRouter<br/>(/mode, /workspace, /cron, /logs)"]
         CS["CronScheduler<br/>(5-field local cron -> data/crons.json)"]
     end
 
     subgraph Outbound["Outbound Driven Adapters"]
         AGY["AntigravityCliAdapter<br/>(agy --print --output-format stream-json)"]
         OC["OpenCodeCliAdapter<br/>(opencode run --format json)"]
-        AUTH["EnvAllowlistPolicy<br/>(fail-closed users.json / .env)"]
+        AUTH["EnvAllowlistPolicy<br/>(fail-closed hot-reload users.json / .env)"]
         STORE["JsonSessionStore<br/>(atomic data/sessions.json)"]
         LOG["StructuredLogger<br/>(rotating, token-redacted)"]
     end
 
     TG --> HS
     DC --> HS
+    WA --> HS
     GM --> HS
     CLI --> HS
     HS --> CR
@@ -71,13 +73,13 @@ flowchart LR
 
 ## What it does
 
-- **Three remote channels + local REPL:** Telegram (`grammy` polling), Discord (`discord.js` Gateway for DMs, server channels, and threads), and Gmail (`imapflow` + `nodemailer` with native Gmail thread IDs `gm-<threadId>` and `In-Reply-To`/`References` headers)—all outbound connections requiring zero open ports or public webhooks.
-- **Persistent conversation continuity:** Each `(principalId, channel, threadId)` maps to its own Antigravity `conversationId` in `data/sessions.json`. Replying to a Telegram topic, Discord thread, or Gmail email resumes that exact `agy` session via `--conversation <id>` (with automatic fresh-session recovery if a stale ID cannot resume).
-- **Per-user isolation (`users.json`):** Fail-closed authorization maps each sender to an isolated `Principal` with their own `workspaceDir`, `allowedWorkspaces`, `allowedModes`, optional `agyHome`, and rate limit (`RATE_LIMIT_PER_MINUTE`).
+- **Four remote channels + local REPL:** Telegram (`grammy` polling), Discord (`discord.js` Gateway for DMs, server channels, and threads), WhatsApp (`@whiskeysockets/baileys` linked device with terminal QR pairing), and Gmail (`imapflow` + `nodemailer` with native Gmail thread IDs `gm-<threadId>` and `In-Reply-To`/`References` headers)—all outbound connections requiring zero open ports or public webhooks.
+- **Persistent conversation continuity:** Each `(principalId, channel, threadId)` maps to its own Antigravity `conversationId` in `data/sessions.json`. Replying to a Telegram topic, Discord thread, WhatsApp chat, or Gmail email resumes that exact `agy` session via `--conversation <id>` (with automatic fresh-session recovery if a stale ID cannot resume).
+- **Per-user isolation & hot-reload (`users.json`):** Fail-closed authorization maps each sender to an isolated `Principal` with their own `workspaceDir`, `allowedWorkspaces`, `allowedModes`, optional `agyHome`, and rate limit (`RATE_LIMIT_PER_MINUTE`), hot-reloading edits automatically.
 - **Execution modes (`bypass` default, customizable per user):** Defaults to `bypass` (`--dangerously-skip-permissions`) for unattended headless execution while letting any authorized user switch to `plan`, `accept-edits`, `auto`, or `bypass` (`yolo`) per user and thread.
-- **Multi-line slash commands:** Combine setup commands with a prompt in one message (e.g. `/new\nAudit the latest logs` or `/mode plan\nReview this module`)—denied or invalid setup commands abort before invoking the agent.
-- **Built-in `/cron` scheduler:** Schedule recurring 5-field cron tasks directly from any chat (`/cron add 0 9 * * * Summarize my inbox`) with results delivered back to the originating thread.
-- **Bidirectional attachments & guardrails:** Downloads inbound images/documents to `data/attachments/` and attaches outbound `[[send_file:<path>]]` artifacts only from the user's allowed workspace roots (symlink-safe, blocking `.env`, `users.json`, and `sessions.json`).
+- **Multi-line slash commands & admin `/logs`:** Combine setup commands with a prompt in one message (e.g. `/new\nAudit the latest logs` or `/mode plan\nReview this module`), or inspect recent redacted logs via `/logs` (`bypass` admin only).
+- **Built-in `/cron` scheduler:** Schedule, pause, resume, list, and delete recurring 5-field cron tasks directly from any chat (`/cron add 0 9 * * * Summarize my inbox`) with live permission verification and results delivered back to the originating thread.
+- **Bidirectional attachments & guardrails:** Downloads inbound images/documents lazily after authorization (capped at `20 MB`) into `data/attachments/<channel>-<threadId>/` and attaches outbound `[[send_file:<path>]]` artifacts only from the user's allowed workspace roots or that thread's own attachment folder (symlink-safe, blocking `.env`, `users.json`, and `sessions.json`).
 
 ---
 
@@ -85,7 +87,7 @@ flowchart LR
 
 - [Documentation Portal (GitHub Pages)](https://dcastellanos4.github.io/agy-harness/)
 - [Documentation Index](docs/README.md)
-- [Connecting Services (Telegram, Discord, Gmail, Multi-User)](docs/connecting-services.md)
+- [Connecting Services (Telegram, Discord, WhatsApp, Gmail, Multi-User)](docs/connecting-services.md)
 - [Hexagonal Architecture](docs/architecture.md)
 - [Slash Commands & Cron Scheduler](docs/commands-and-cron.md)
 - [Security & Isolation Model](docs/security.md)
@@ -97,7 +99,7 @@ flowchart LR
 GitHub Actions (`.github/workflows/ci.yml`) runs on both `ubuntu-latest` and `windows-latest` for every push and pull request to `main`/`master`, verifying:
 1. `npm run typecheck` (`tsc --noEmit`)
 2. `npm run build` (`tsc`)
-3. `npm test` (`vitest run` across 13 test suites / 48 automated tests)
+3. `npm test` (`vitest run` across 16 test suites / 61 automated tests)
 
 ---
 
@@ -140,6 +142,10 @@ ALLOWLIST_TELEGRAM=
 # Discord (optional — enable Message Content Intent in Developer Portal)
 DISCORD_BOT_TOKEN=
 ALLOWLIST_DISCORD=
+
+# WhatsApp (optional — run npm run start interactively once to scan QR)
+ENABLE_WHATSAPP=false
+ALLOWLIST_WHATSAPP=
 
 # Gmail / Email (optional — requires Google App Password)
 EMAIL_ADDRESS=
