@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -14,7 +13,11 @@ import type { OutgoingMessage, ReplyTarget } from "../../../core/domain/message.
 import type { ChannelPort, MessageHandler } from "../../../core/ports/channel-port.js";
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
-import { pruneOldAttachments, sanitizeAttachmentName } from "../shared/attachments.js";
+import {
+  fetchBoundedBytes,
+  pruneOldAttachments,
+  saveInboundAttachment,
+} from "../shared/attachments.js";
 import { chunkText } from "../shared/chunking.js";
 
 export interface DiscordAdapterOptions {
@@ -165,15 +168,9 @@ export class DiscordAdapter implements ChannelPort {
     const threadId = msg.channelId;
     const botId = this.client.user?.id;
     const cleanedContent = stripDiscordBotMention(msg.content ?? "", botId);
+    const attachments = Array.from(msg.attachments.values());
 
-    const savedAttachments: string[] = [];
-    for (const att of msg.attachments.values()) {
-      const savedPath = await this.downloadAttachment(att, threadId);
-      savedAttachments.push(savedPath);
-    }
-
-    const promptText = buildDiscordPrompt(cleanedContent, savedAttachments);
-    if (!promptText) {
+    if (!cleanedContent && attachments.length === 0) {
       return;
     }
 
@@ -188,26 +185,32 @@ export class DiscordAdapter implements ChannelPort {
       },
       senderId: msg.author.id,
       ...(senderName ? { senderName } : {}),
-      text: promptText,
+      text: cleanedContent,
+      ...(attachments.length > 0
+        ? {
+            resolveText: async () => {
+              const savedAttachments: string[] = [];
+              for (const att of attachments) {
+                const savedPath = await this.downloadAttachment(att, threadId);
+                savedAttachments.push(savedPath);
+              }
+              return buildDiscordPrompt(cleanedContent, savedAttachments);
+            },
+          }
+        : {}),
       receivedAt: msg.createdAt,
     });
   }
 
   private async downloadAttachment(att: Attachment, threadId: string): Promise<string> {
-    const res = await fetch(att.url);
-    if (!res.ok) {
-      throw new Error(`Discord attachment download failed with HTTP ${res.status}`);
-    }
-
-    const safeThread = sanitizeAttachmentName(`discord-${threadId}`);
-    const safeName = sanitizeAttachmentName(att.name || "attachment.bin");
-    const targetDir = path.join(this.attachmentsDir, safeThread);
-    await fs.mkdir(targetDir, { recursive: true });
-    const targetPath = path.join(targetDir, `${Date.now()}-${safeName}`);
-
-    const bytes = Buffer.from(await res.arrayBuffer());
-    await fs.writeFile(targetPath, bytes);
-    return targetPath;
+    const bytes = await fetchBoundedBytes(att.url);
+    return saveInboundAttachment({
+      attachmentsDir: this.attachmentsDir,
+      channel: "discord",
+      threadId,
+      filename: att.name || "attachment.bin",
+      bytes,
+    });
   }
 }
 

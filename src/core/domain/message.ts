@@ -16,6 +16,8 @@ export interface IncomingMessage {
   readonly senderId: string;
   readonly senderName?: string;
   readonly text: string;
+  /** Optional lazy resolver invoked only after authorization succeeds (avoids downloading attachments from strangers). */
+  readonly resolveText?: () => Promise<string | null>;
   readonly receivedAt: Date;
 }
 

@@ -154,10 +154,12 @@ describe("discord-adapter", () => {
     });
     expect(received[0]?.senderId).toBe("1234567890");
     expect(received[0]?.senderName).toBe("David");
-    expect(received[0]?.text).toContain("[Attachment saved at:");
-    expect(received[0]?.text).toContain("Analiza este log");
+    expect(received[0]?.text).toBe("Analiza este log");
+    const resolvedText = (await received[0]?.resolveText?.()) ?? "";
+    expect(resolvedText).toContain("[Attachment saved at:");
+    expect(resolvedText).toContain("Analiza este log");
 
-    const savedPathLine = received[0]!.text.split("\n")[0]!;
+    const savedPathLine = resolvedText.split("\n")[0]!;
     const savedPath = savedPathLine.replace("[Attachment saved at: ", "").replace(/\]$/, "");
     expect(await fs.readFile(savedPath, "utf8")).toBe("hello-discord-file");
 

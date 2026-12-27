@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ImapFlow } from "imapflow";
@@ -8,7 +7,7 @@ import type { IncomingMessage, OutgoingMessage, ReplyTarget } from "../../../cor
 import type { ChannelPort, MessageHandler } from "../../../core/ports/channel-port.js";
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
-import { pruneOldAttachments, sanitizeAttachmentName } from "../shared/attachments.js";
+import { pruneOldAttachments, saveInboundAttachment } from "../shared/attachments.js";
 import {
   extractCleanEmailBody,
   hasPassingEmailAuth,
@@ -335,22 +334,10 @@ export class EmailAdapter implements ChannelPort {
       typeof parsed.html === "string" ? parsed.html : undefined,
     );
 
-    const savedAttachments: string[] = [];
-    for (const att of parsed.attachments ?? []) {
-      if (!att.content || att.content.length === 0) continue;
-      const savedPath = await this.saveEmailAttachment(
-        threadId,
-        att.filename ?? "attachment.bin",
-        att.content,
-      );
-      savedAttachments.push(savedPath);
-    }
-
-    const attachmentHeader = savedAttachments
-      .map((p) => `[Attachment saved at: ${p}]`)
-      .join("\n");
-    const promptBody = [attachmentHeader, cleanBody].filter(Boolean).join("\n").trim();
-    if (!promptBody) {
+    const rawAttachments = (parsed.attachments ?? []).filter(
+      (att) => att.content && att.content.length > 0,
+    );
+    if (!cleanBody && rawAttachments.length === 0) {
       return null;
     }
 
@@ -368,23 +355,30 @@ export class EmailAdapter implements ChannelPort {
       },
       senderId: senderAddress,
       ...(senderName ? { senderName } : {}),
-      text: promptBody,
+      text: cleanBody,
+      ...(rawAttachments.length > 0
+        ? {
+            resolveText: async () => {
+              const savedAttachments: string[] = [];
+              for (const att of rawAttachments) {
+                const savedPath = await saveInboundAttachment({
+                  attachmentsDir: this.attachmentsDir,
+                  channel: "gmail",
+                  threadId,
+                  filename: att.filename ?? "attachment.bin",
+                  bytes: att.content,
+                });
+                savedAttachments.push(savedPath);
+              }
+              const attachmentHeader = savedAttachments
+                .map((p) => `[Attachment saved at: ${p}]`)
+                .join("\n");
+              return [attachmentHeader, cleanBody].filter(Boolean).join("\n").trim() || null;
+            },
+          }
+        : {}),
       receivedAt: parsed.date ?? new Date(),
     };
-  }
-
-  private async saveEmailAttachment(
-    threadId: string,
-    filename: string,
-    content: Buffer,
-  ): Promise<string> {
-    const safeThread = sanitizeAttachmentName(`gmail-${threadId}`);
-    const safeName = sanitizeAttachmentName(filename);
-    const dir = path.join(this.attachmentsDir, safeThread);
-    await fs.mkdir(dir, { recursive: true });
-    const targetPath = path.join(dir, `${Date.now()}-${safeName}`);
-    await fs.writeFile(targetPath, content);
-    return targetPath;
   }
 
   private rememberMessageId(messageId: string): void {

@@ -9,6 +9,7 @@ import {
 } from "../domain/session.js";
 import type { SessionStorePort } from "../ports/session-store-port.js";
 import { isValidCronExpression, type CronScheduler } from "./cron-scheduler.js";
+import { isWithinAllowedRoots } from "./path-sandbox.js";
 
 export interface CommandContext {
   readonly threadKey: string;
@@ -72,8 +73,7 @@ export async function handleHarnessCommand(
 
   if (command === "/status") {
     const existing = await ctx.sessionStore.get(ctx.threadKey);
-    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
-    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
     const mode = existing?.executionMode ?? fallbackMode;
     const workspace = existing?.workspaceDir ?? ctx.principal.workspaceDir;
     const model = existing?.model ?? ctx.defaultModel ?? "(agy default)";
@@ -94,9 +94,8 @@ export async function handleHarnessCommand(
 
   if (command === "/new" || command === "/reset") {
     const existing = await ctx.sessionStore.get(ctx.threadKey);
-    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
     const now = new Date().toISOString();
-    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
     const next: SessionRecord = {
       threadKey: ctx.threadKey,
       ownerId: ctx.principal.id,
@@ -134,7 +133,7 @@ export async function handleHarnessCommand(
 
     const existing = await ctx.sessionStore.get(ctx.threadKey);
     const now = new Date().toISOString();
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
     const next: SessionRecord = {
       threadKey: ctx.threadKey,
       ownerId: ctx.principal.id,
@@ -166,7 +165,7 @@ export async function handleHarnessCommand(
     }
 
     const now = new Date().toISOString();
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
     const clearOverride = rawArg.toLowerCase() === "default";
     const next: SessionRecord = {
       threadKey: ctx.threadKey,
@@ -225,7 +224,7 @@ export async function handleHarnessCommand(
     }
 
     const now = new Date().toISOString();
-    const fallbackMode = ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
     // Reset conversationId because Antigravity conversations are bound to their workspace.
     const next: SessionRecord = {
       threadKey: ctx.threadKey,
@@ -246,8 +245,7 @@ export async function handleHarnessCommand(
 
   if (command === "/mode") {
     const rawArg = args[0]?.trim();
-    const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
-    const fallbackMode = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+    const fallbackMode = await resolveDefaultMode(ctx);
 
     if (!rawArg) {
       const existing = await ctx.sessionStore.get(ctx.threadKey);
@@ -346,12 +344,7 @@ export async function handleHarnessCommand(
       }
 
       const existing = await ctx.sessionStore.get(ctx.threadKey);
-      const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
-      const executionMode =
-        existing?.executionMode ??
-        preferredMode ??
-        ctx.principal.defaultMode ??
-        ctx.defaultExecutionMode;
+      const executionMode = existing?.executionMode ?? (await resolveDefaultMode(ctx));
       const workspaceDir = existing?.workspaceDir ?? ctx.principal.workspaceDir;
       const model = existing?.model ?? ctx.defaultModel;
 
@@ -397,24 +390,19 @@ export async function handleHarnessCommand(
   return null;
 }
 
+async function resolveDefaultMode(ctx: CommandContext): Promise<ExecutionMode> {
+  const preferredMode = await ctx.sessionStore.getPreferredMode?.(ctx.principal.id);
+  const candidate = preferredMode ?? ctx.principal.defaultMode ?? ctx.defaultExecutionMode;
+  return ctx.principal.allowedModes.includes(candidate)
+    ? candidate
+    : (ctx.principal.allowedModes[0] ?? "accept-edits");
+}
+
 function getAllowedWorkspaces(principal: Principal): readonly string[] {
   const roots = principal.allowedWorkspaces?.length
     ? principal.allowedWorkspaces
     : [principal.workspaceDir];
   return roots.map((r) => path.resolve(r));
-}
-
-function isWithinAllowedRoots(target: string, roots: readonly string[]): boolean {
-  const normalizedTarget = normalizeForCompare(path.resolve(target));
-  return roots.some((root) => {
-    const normalizedRoot = normalizeForCompare(path.resolve(root));
-    const rel = path.relative(normalizedRoot, normalizedTarget);
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-  });
-}
-
-function normalizeForCompare(p: string): string {
-  return process.platform === "win32" ? p.toLowerCase() : p;
 }
 
 function isExistingDirectory(dirPath: string): boolean {

@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Principal } from "../domain/auth.js";
 import {
   AgentAuthRequiredError,
@@ -15,6 +16,7 @@ import type { SessionStorePort } from "../ports/session-store-port.js";
 import { handleHarnessCommand } from "./command-router.js";
 import { CronScheduler, type CronJobRecord } from "./cron-scheduler.js";
 import { extractOutboundAttachments } from "./outbound-attachments.js";
+import { isWithinAllowedRoots, sanitizePathSegment } from "./path-sandbox.js";
 import { ThreadQueue } from "./session-queue.js";
 
 export interface HarnessServiceOptions {
@@ -114,11 +116,6 @@ export class HarnessService {
       return;
     }
 
-    const text = message.text.trim();
-    if (!text) {
-      return;
-    }
-
     if (!this.consumeRateLimit(principal.id)) {
       this.logger.warn("Principal rate limit exceeded", {
         principalId: principal.id,
@@ -128,6 +125,13 @@ export class HarnessService {
         text: "Rate limit exceeded for your user. Please wait a minute before sending more requests.",
         parseMode: "plain",
       });
+      return;
+    }
+
+    // Download/resolve inbound attachments only after sender authorization & rate limits pass.
+    const rawText = message.resolveText ? await message.resolveText() : message.text;
+    const text = (rawText ?? "").trim();
+    if (!text) {
       return;
     }
 
@@ -218,7 +222,16 @@ export class HarnessService {
     const channel = this.channelMap.get(job.target.channel);
     if (!channel) return;
 
-    const syntheticPrincipal: Principal = {
+    const livePrincipal = this.options.authPolicy.getPrincipalById?.(job.ownerId);
+    if (this.options.authPolicy.getPrincipalById && !livePrincipal) {
+      this.logger.warn("Skipped cron job for revoked or missing principal", {
+        jobId: job.id,
+        ownerId: job.ownerId,
+      });
+      return;
+    }
+
+    const effectivePrincipal: Principal = livePrincipal ?? {
       id: job.ownerId,
       workspaceDir: job.workspaceDir,
       allowedWorkspaces: [job.workspaceDir],
@@ -226,18 +239,30 @@ export class HarnessService {
       defaultMode: job.executionMode,
     };
 
+    const allowedRoots = effectivePrincipal.allowedWorkspaces?.length
+      ? effectivePrincipal.allowedWorkspaces
+      : [effectivePrincipal.workspaceDir];
+    const workspaceDir = isWithinAllowedRoots(job.workspaceDir, allowedRoots)
+      ? job.workspaceDir
+      : effectivePrincipal.workspaceDir;
+    const executionMode = resolveEffectiveMode(
+      job.executionMode,
+      effectivePrincipal,
+      this.options.defaultExecutionMode,
+    );
+
     await this.queue.enqueue(job.threadKey, async () => {
       const existing = await this.options.sessionStore.get(job.threadKey);
       await this.executeAgentTurn({
         channel,
         target: job.target,
         threadKey: job.threadKey,
-        principal: syntheticPrincipal,
+        principal: effectivePrincipal,
         promptText: job.prompt,
         conversationId: existing?.conversationId,
         createdAt: existing?.createdAt,
-        executionMode: job.executionMode,
-        workspaceDir: job.workspaceDir,
+        executionMode,
+        workspaceDir,
         model: job.model,
         commandPrefix: `⏰ [cron \`${job.id}\`]\n\n`,
         sendTyping: false,
@@ -294,10 +319,16 @@ export class HarnessService {
       };
       await this.options.sessionStore.save(updatedRecord);
 
+      const threadAttachmentsDir = this.options.attachmentsDir
+        ? path.join(
+            this.options.attachmentsDir,
+            sanitizePathSegment(`${input.target.channel}-${input.target.threadId}`),
+          )
+        : undefined;
       const allowedRoots = [
         input.workspaceDir,
         ...(input.principal.allowedWorkspaces ?? [input.principal.workspaceDir]),
-        ...(this.options.attachmentsDir ? [this.options.attachmentsDir] : []),
+        ...(threadAttachmentsDir ? [threadAttachmentsDir] : []),
       ];
       const extracted = extractOutboundAttachments(output.text, allowedRoots);
 

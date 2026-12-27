@@ -10,7 +10,7 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 };
 
 const SECRET_RE =
-  /(\b\d{7,}:[A-Za-z0-9_-]{20,}\b|\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{25,}\b)/g;
+  /(\b\d{7,}:[A-Za-z0-9_-]{20,}\b|\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{25,}\b|\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,})/gi;
 
 export interface StructuredLoggerOptions {
   readonly level?: LogLevel;

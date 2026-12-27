@@ -1,11 +1,71 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { sanitizePathSegment } from "../../../core/app/path-sandbox.js";
 
-/** Sanitizes untrusted filenames/thread IDs to prevent path traversal. */
-export function sanitizeAttachmentName(raw: string): string {
-  const base = path.basename(raw.trim());
-  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, "_");
-  return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned : "attachment";
+export const MAX_INBOUND_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+export const sanitizeAttachmentName = sanitizePathSegment;
+
+/** Fetches a remote attachment with strict byte-size limits before buffering in memory. */
+export async function fetchBoundedBytes(
+  url: string,
+  maxBytes = MAX_INBOUND_ATTACHMENT_BYTES,
+): Promise<Buffer> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Attachment download failed with HTTP ${res.status}`);
+  }
+
+  const contentLengthHeader = res.headers?.get?.("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new Error(`Attachment exceeds maximum allowed size of ${maxBytes} bytes.`);
+    }
+  }
+
+  if (!res.body) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw new Error(`Attachment exceeds maximum allowed size of ${maxBytes} bytes.`);
+    }
+    return buf;
+  }
+
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of res.body) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw new Error(`Attachment exceeds maximum allowed size of ${maxBytes} bytes.`);
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks, total);
+}
+
+/** Saves an inbound attachment under `<attachmentsDir>/<channel>-<threadId>/<ts>-<name>`. */
+export async function saveInboundAttachment(opts: {
+  readonly attachmentsDir: string;
+  readonly channel: string;
+  readonly threadId: string;
+  readonly filename: string;
+  readonly bytes: Buffer;
+  readonly maxBytes?: number;
+}): Promise<string> {
+  const limit = opts.maxBytes ?? MAX_INBOUND_ATTACHMENT_BYTES;
+  if (opts.bytes.length > limit) {
+    throw new Error(`Attachment exceeds maximum allowed size of ${limit} bytes.`);
+  }
+
+  const safeFolder = sanitizeAttachmentName(`${opts.channel}-${opts.threadId}`);
+  const safeName = sanitizeAttachmentName(opts.filename);
+  const targetDir = path.join(opts.attachmentsDir, safeFolder);
+  await fs.mkdir(targetDir, { recursive: true });
+  const targetPath = path.join(targetDir, `${Date.now()}-${safeName}`);
+  await fs.writeFile(targetPath, opts.bytes);
+  return targetPath;
 }
 
 /** Deletes downloaded attachments older than `maxAgeMs` and prunes empty directories. */

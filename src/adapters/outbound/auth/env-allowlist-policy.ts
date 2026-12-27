@@ -119,6 +119,21 @@ export class EnvAllowlistPolicy implements AuthPolicyPort {
 
     return null;
   }
+
+  getPrincipalById(principalId: string): Principal | null {
+    const match = this.rules.find((r) => r.principal.id === principalId);
+    if (match) {
+      return match.principal;
+    }
+    if (
+      this.rules.length === 0 &&
+      this.fallbackOwnerPrincipal &&
+      this.fallbackOwnerPrincipal.id === principalId
+    ) {
+      return this.fallbackOwnerPrincipal;
+    }
+    return null;
+  }
 }
 
 function compileUserRule(user: UserEntryConfig): CompiledPrincipalRule {

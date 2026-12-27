@@ -568,4 +568,142 @@ describe("HarnessService", () => {
     expect(gmail.sent[0]?.message.text).toContain("Executed: Haz un escaneo del PC");
     expect(gmail.sent[3]?.message.text).toContain("not permitted");
   });
+
+  it("skips lazy resolveText for unauthorized senders and isolates thread attachments", async () => {
+    const attachRoot = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-att-iso-"));
+    try {
+      const otherThreadDir = path.join(attachRoot, "telegram-other");
+      await fs.mkdir(otherThreadDir, { recursive: true });
+      const foreignFile = path.join(otherThreadDir, "secret.txt");
+      await fs.writeFile(foreignFile, "top-secret", "utf8");
+
+      const telegram = new MemoryChannel("telegram");
+      let resolvedUnauthorized = false;
+      const agent: AgentPort = {
+        name: "mock-agy",
+        async run() {
+          return {
+            conversationId: "conv-iso",
+            text: `Done.\n[[send_file:${foreignFile}]]`,
+          };
+        },
+      };
+
+      const harness = new HarnessService({
+        channels: [telegram],
+        agent,
+        sessionStore: new MemorySessionStore(),
+        authPolicy: {
+          authorize: (m) => (m.senderId === "allowed" ? OWNER_PRINCIPAL : null),
+        },
+        defaultExecutionMode: "accept-edits",
+        attachmentsDir: attachRoot,
+        logger: createSilentLogger(),
+      });
+
+      await harness.handleMessage({
+        id: "m-unauth",
+        target: { channel: "telegram", threadId: "mine" },
+        senderId: "stranger",
+        text: "",
+        resolveText: async () => {
+          resolvedUnauthorized = true;
+          return "should not resolve";
+        },
+        receivedAt: new Date(),
+      });
+      expect(resolvedUnauthorized).toBe(false);
+
+      await harness.handleMessage(makeMessage("telegram", "mine", "allowed", "send foreign"));
+      expect(telegram.sent[0]?.message.attachments).toBeUndefined();
+      expect(telegram.sent[0]?.message.text).toContain("Skipped unavailable or restricted attachment");
+    } finally {
+      await fs.rm(attachRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("respects saved per-user /mode when starting a thread via /model", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const store = new MemorySessionStore();
+    const seenModes: string[] = [];
+    const agent: AgentPort = {
+      name: "mock-agy",
+      async run(input) {
+        seenModes.push(input.executionMode);
+        return { conversationId: "conv-m", text: "ok" };
+      },
+    };
+
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent,
+      sessionStore: store,
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "bypass",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage(makeMessage("telegram", "t1", "u1", "/mode plan"));
+    await harness.handleMessage(makeMessage("telegram", "t2", "u1", "/model gemini-4-argon-high\nhi"));
+    expect(seenModes).toEqual(["plan"]);
+  });
+
+  it("resolves live principal for cron jobs and skips revoked users", async () => {
+    const cronDir = await fs.mkdtemp(path.join(os.tmpdir(), "agy-harness-cron-sec-"));
+    try {
+      const telegram = new MemoryChannel("telegram");
+      const store = new MemorySessionStore();
+      const cronPath = path.join(cronDir, "crons.json");
+      let activeUser: Principal | null = {
+        id: "tenant",
+        workspaceDir: cronDir,
+        allowedWorkspaces: [cronDir],
+        allowedModes: ["plan", "accept-edits"],
+        agyHome: path.join(cronDir, "tenant-home"),
+      };
+      const seenInputs: AgentRunInput[] = [];
+
+      const agent: AgentPort = {
+        name: "mock-agy",
+        async run(input) {
+          seenInputs.push(input);
+          return { conversationId: "c-cron", text: "ran" };
+        },
+      };
+
+      const harness = new HarnessService({
+        channels: [telegram],
+        agent,
+        sessionStore: store,
+        authPolicy: {
+          authorize: () => activeUser,
+          getPrincipalById: (id) => (id === "tenant" ? activeUser : null),
+        },
+        defaultExecutionMode: "accept-edits",
+        cronStorePath: cronPath,
+        cronTickIntervalMs: 60_000,
+        logger: createSilentLogger(),
+      });
+
+      await harness.handleMessage(
+        makeMessage("telegram", "chat-c", "u-t", "/cron add * * * * * check status"),
+      );
+
+      // Trigger cron via internal scheduler tick
+      const scheduler = (harness as unknown as { cronScheduler: { tick: (d?: Date) => Promise<number> } })
+        .cronScheduler;
+      await scheduler.tick(new Date(Date.now() + 60_000));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(seenInputs).toHaveLength(1);
+      expect(seenInputs[0]?.agyHome).toBe(path.join(cronDir, "tenant-home"));
+
+      // Revoke user and ensure subsequent cron tick skips execution
+      activeUser = null;
+      await scheduler.tick(new Date(Date.now() + 120_000));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(seenInputs).toHaveLength(1);
+    } finally {
+      await fs.rm(cronDir, { recursive: true, force: true });
+    }
+  });
 });

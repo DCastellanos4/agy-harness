@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Bot, GrammyError, InputFile } from "grammy";
@@ -6,7 +5,11 @@ import type { OutgoingMessage, ReplyTarget } from "../../../core/domain/message.
 import type { ChannelPort, MessageHandler } from "../../../core/ports/channel-port.js";
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
-import { pruneOldAttachments, sanitizeAttachmentName } from "../shared/attachments.js";
+import {
+  fetchBoundedBytes,
+  pruneOldAttachments,
+  saveInboundAttachment,
+} from "../shared/attachments.js";
 import { chunkText } from "../shared/chunking.js";
 
 export interface TelegramAdapterOptions {
@@ -73,16 +76,19 @@ export class TelegramAdapter implements ChannelPort {
       };
 
       const dispatch = async () => {
-        const text = await this.extractPromptFromMessage(ctx, threadId);
-        if (!text) {
-          return;
-        }
+        const previewText =
+          typeof msg.text === "string"
+            ? msg.text
+            : typeof msg.caption === "string"
+              ? msg.caption
+              : "";
         await onMessage({
           id: String(msg.message_id),
           target,
           senderId: String(fromId),
           ...(senderName ? { senderName } : {}),
-          text,
+          text: previewText,
+          resolveText: () => this.extractPromptFromMessage(ctx, threadId),
           receivedAt: new Date(msg.date * 1000),
         });
       };
@@ -228,22 +234,14 @@ export class TelegramAdapter implements ChannelPort {
     suggestedName?: string,
   ): Promise<string> {
     const url = `https://api.telegram.org/file/bot${this.options.token}/${remoteFilePath}`;
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Telegram file download failed with HTTP ${res.status}`);
-    }
-
-    const safeThread = sanitizeAttachmentName(threadId);
-    const safeBase = sanitizeAttachmentName(
-      suggestedName || path.basename(remoteFilePath) || "attachment.bin",
-    );
-    const targetDir = path.join(this.attachmentsDir, safeThread);
-    await fs.mkdir(targetDir, { recursive: true });
-    const targetPath = path.join(targetDir, `${Date.now()}-${safeBase}`);
-
-    const bytes = Buffer.from(await res.arrayBuffer());
-    await fs.writeFile(targetPath, bytes);
-    return targetPath;
+    const bytes = await fetchBoundedBytes(url);
+    return saveInboundAttachment({
+      attachmentsDir: this.attachmentsDir,
+      channel: "telegram",
+      threadId,
+      filename: suggestedName || path.basename(remoteFilePath) || "attachment.bin",
+      bytes,
+    });
   }
 }
 
