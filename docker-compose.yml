@@ -1,0 +1,13 @@
+services:
+  agy-harness:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./users.json:/app/users.json:ro
+      - ${DEFAULT_WORKSPACE:-./workspace}:/workspace
+    environment:
+      DEFAULT_WORKSPACE: /workspace
+      DAEMON_MODE: "true"

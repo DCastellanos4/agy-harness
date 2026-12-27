@@ -1,8 +1,10 @@
+#!/usr/bin/env node
 import { CliReplAdapter } from "./adapters/inbound/cli-repl-adapter.js";
 import { DiscordAdapter } from "./adapters/inbound/discord/discord-adapter.js";
 import { EmailAdapter } from "./adapters/inbound/email/email-adapter.js";
 import { TelegramAdapter } from "./adapters/inbound/telegram/telegram-adapter.js";
 import { AntigravityCliAdapter } from "./adapters/outbound/antigravity/antigravity-cli-adapter.js";
+import { OpenCodeCliAdapter } from "./adapters/outbound/opencode/opencode-cli-adapter.js";
 import { EnvAllowlistPolicy } from "./adapters/outbound/auth/env-allowlist-policy.js";
 import { acquirePidLock } from "./adapters/outbound/logging/pid-lock.js";
 import { StructuredLogger } from "./adapters/outbound/logging/structured-logger.js";
@@ -69,11 +71,18 @@ async function main(): Promise<void> {
     );
   }
 
-  const agent = new AntigravityCliAdapter({
-    agyPath: config.agyPath,
-    timeoutMs: config.timeoutMs,
-    logger,
-  });
+  const agent =
+    config.agentEngine === "opencode"
+      ? new OpenCodeCliAdapter({
+          opencodePath: config.opencodePath,
+          timeoutMs: config.timeoutMs,
+          logger,
+        })
+      : new AntigravityCliAdapter({
+          agyPath: config.agyPath,
+          timeoutMs: config.timeoutMs,
+          logger,
+        });
   const sessionStore = new JsonSessionStore(config.sessionStorePath);
   const authPolicy = new EnvAllowlistPolicy({
     usersFilePath: config.usersConfigPath,

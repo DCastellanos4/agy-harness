@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+.env
+.env.bak
+users.json
+.git/
+tests/
+docs/
+*.log

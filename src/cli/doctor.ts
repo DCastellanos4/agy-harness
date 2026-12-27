@@ -1,5 +1,6 @@
 import fsSync from "node:fs";
 import { AntigravityCliAdapter } from "../adapters/outbound/antigravity/antigravity-cli-adapter.js";
+import { OpenCodeCliAdapter } from "../adapters/outbound/opencode/opencode-cli-adapter.js";
 import { isProcessAlive, readPidFile } from "../adapters/outbound/logging/pid-lock.js";
 import { loadConfig, loadDotEnvFile } from "../bootstrap/config.js";
 
@@ -22,12 +23,15 @@ async function main(): Promise<void> {
     fail("Node.js", `v${process.versions.node} detected; Node >=24.0.0 is recommended.`);
   }
 
-  const agent = new AntigravityCliAdapter({ agyPath: config.agyPath });
+  const agent =
+    config.agentEngine === "opencode"
+      ? new OpenCodeCliAdapter({ opencodePath: config.opencodePath })
+      : new AntigravityCliAdapter({ agyPath: config.agyPath });
   const health = await agent.healthCheck();
   if (health.ok) {
-    pass("Antigravity CLI", health.detail);
+    pass(`Agent CLI (${config.agentEngine})`, health.detail);
   } else {
-    fail("Antigravity CLI", health.detail);
+    fail(`Agent CLI (${config.agentEngine})`, health.detail);
   }
 
   if (fsSync.existsSync(config.defaultWorkspaceDir)) {

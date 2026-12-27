@@ -7,7 +7,7 @@ import type { ChannelPort, MessageHandler } from "../../../core/ports/channel-po
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../../outbound/logging/structured-logger.js";
 import { pruneOldAttachments, sanitizeAttachmentName } from "../shared/attachments.js";
-import { chunkTelegramMessage } from "./chunking.js";
+import { chunkText } from "../shared/chunking.js";
 
 export interface TelegramAdapterOptions {
   readonly token: string;
@@ -145,7 +145,7 @@ export class TelegramAdapter implements ChannelPort {
     const topicOption = messageThreadId !== undefined ? { message_thread_id: messageThreadId } : {};
 
     if (message.text.trim().length > 0) {
-      const chunks = chunkTelegramMessage(message.text);
+      const chunks = chunkText(message.text, 4096);
       for (let i = 0; i < chunks.length; i += 1) {
         const chunk = chunks[i] ?? "";
         const baseOptions = {

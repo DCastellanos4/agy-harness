@@ -11,9 +11,13 @@ export function resolveProjectRoot(): string {
   return path.resolve(here, "..", "..");
 }
 
+export type AgentEngine = "agy" | "opencode";
+
 export interface AppConfig {
   readonly projectRoot: string;
+  readonly agentEngine: AgentEngine;
   readonly agyPath?: string;
+  readonly opencodePath?: string;
   readonly defaultExecutionMode: ExecutionMode;
   readonly defaultModel?: string;
   readonly defaultEffort?: ReasoningEffort;
@@ -141,9 +145,17 @@ export function loadConfig(
     (env.EMAIL_APP_PASSWORD ?? env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, "") || undefined;
   const emailSubjectPrefix = env.EMAIL_SUBJECT_PREFIX?.trim() || undefined;
 
+  const agentArg = argv.find((a) => a.startsWith("--agent="))?.slice("--agent=".length);
+  const rawAgent = (agentArg ?? env.AGENT_ENGINE ?? "agy").trim().toLowerCase();
+  if (rawAgent !== "agy" && rawAgent !== "opencode") {
+    throw new Error(`Invalid AGENT_ENGINE "${rawAgent}". Expected agy or opencode.`);
+  }
+
   return {
     projectRoot,
+    agentEngine: rawAgent,
     ...(env.AGY_PATH?.trim() ? { agyPath: env.AGY_PATH.trim() } : {}),
+    ...(env.OPENCODE_PATH?.trim() ? { opencodePath: env.OPENCODE_PATH.trim() } : {}),
     defaultExecutionMode: parsedMode,
     ...(env.AGY_MODEL?.trim() ? { defaultModel: env.AGY_MODEL.trim() } : {}),
     ...(defaultEffort ? { defaultEffort } : {}),

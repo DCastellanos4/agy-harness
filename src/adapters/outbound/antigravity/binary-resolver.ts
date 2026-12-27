@@ -3,54 +3,65 @@ import os from "node:os";
 import path from "node:path";
 import { AgentBinaryNotFoundError } from "../../../core/domain/errors.js";
 
+export interface ResolveBinaryOptions {
+  readonly explicitPath?: string;
+  readonly envVarName: string;
+  readonly baseName: string;
+  readonly extraDirs?: readonly string[];
+  readonly installHint: string;
+}
+
 /**
- * Resolves the Antigravity CLI (`agy`) executable path cross-platform.
- * Checks explicit override, system PATH, and default ~/.gemini/bin install location.
+ * Cross-platform CLI executable resolver shared by Antigravity and OpenCode adapters.
  */
-export function resolveAgyBinary(explicitPath?: string): string {
-  const trimmed = explicitPath?.trim();
+export function resolveCliBinary(opts: ResolveBinaryOptions): string {
+  const trimmed = opts.explicitPath?.trim();
   if (trimmed) {
     if (fsSync.existsSync(trimmed)) {
       return trimmed;
     }
     throw new AgentBinaryNotFoundError(
-      `Configured AGY_PATH "${trimmed}" does not exist.`,
+      `Configured ${opts.envVarName} "${trimmed}" does not exist.`,
     );
   }
 
   const isWin = process.platform === "win32";
-  const candidates = isWin ? ["agy.exe", "agy.cmd", "agy"] : ["agy"];
+  const names = isWin
+    ? [`${opts.baseName}.exe`, `${opts.baseName}.cmd`, opts.baseName]
+    : [opts.baseName];
 
-  const pathEnv = process.env.PATH ?? "";
-  for (const dir of pathEnv.split(path.delimiter)) {
-    if (!dir) continue;
-    for (const name of candidates) {
+  const searchDirs = [
+    ...(process.env.PATH ?? "").split(path.delimiter).filter(Boolean),
+    ...(opts.extraDirs ?? []),
+  ];
+
+  for (const dir of searchDirs) {
+    for (const name of names) {
       const fullPath = path.join(dir, name);
-      if (isExecutableFile(fullPath)) {
+      if (isFile(fullPath)) {
         return fullPath;
       }
     }
   }
 
-  const defaultUserBin = path.join(
-    os.homedir(),
-    ".gemini",
-    "bin",
-    isWin ? "agy.exe" : "agy",
-  );
-  if (isExecutableFile(defaultUserBin)) {
-    return defaultUserBin;
-  }
-
-  throw new AgentBinaryNotFoundError(
-    "Could not locate `agy` in PATH or ~/.gemini/bin. Install Antigravity CLI or set AGY_PATH in .env.",
-  );
+  throw new AgentBinaryNotFoundError(opts.installHint);
 }
 
-function isExecutableFile(filePath: string): boolean {
+/** Resolves the Google Antigravity CLI (`agy`) executable path. */
+export function resolveAgyBinary(explicitPath?: string): string {
+  return resolveCliBinary({
+    explicitPath,
+    envVarName: "AGY_PATH",
+    baseName: "agy",
+    extraDirs: [path.join(os.homedir(), ".gemini", "bin")],
+    installHint:
+      "Could not locate `agy` in PATH or ~/.gemini/bin. Install Antigravity CLI or set AGY_PATH in .env.",
+  });
+}
+
+function isFile(filePath: string): boolean {
   try {
-    const stat = fsSync.statSync(filePath);
-    return stat.isFile();
+    return fsSync.statSync(filePath).isFile();
   } catch {
     return false;
   }

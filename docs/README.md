@@ -8,6 +8,9 @@ Technical documentation for **agy-harness**, written directly against the TypeSc
 - [Architecture](architecture.md) — Hexagonal ports & adapters, message lifecycle, thread keys, and session persistence.
 - [Commands & Cron](commands-and-cron.md) — All 9 slash commands, multi-line command chaining, and the 5-field `/cron` scheduler.
 - [Security](security.md) — Fail-closed allowlists, SPF/DKIM & loop guards, workspace confinement, and log secret redaction.
+- [Contributing](../CONTRIBUTING.md) — Local workflow and how to add a new `ChannelPort` or `AgentPort` in 15 minutes.
+- [Security Policy](../SECURITY.md) — Threat model, hardening tips, and vulnerability reporting.
+- [Changelog](../CHANGELOG.md) — Release history.
 
 ## Conventions
 

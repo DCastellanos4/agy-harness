@@ -1,5 +1,3 @@
-import { spawn } from "node:child_process";
-import fsSync from "node:fs";
 import {
   AgentAuthRequiredError,
   AgentExecutionError,
@@ -15,6 +13,7 @@ import type {
 } from "../../../core/ports/agent-port.js";
 import type { LoggerPort } from "../../../core/ports/logger-port.js";
 import { createSilentLogger } from "../logging/structured-logger.js";
+import { runCliProcess } from "../shared/cli-process.js";
 import { resolveAgyBinary } from "./binary-resolver.js";
 import { AntigravityStreamParser, classifyAntigravityError } from "./stream-parser.js";
 
@@ -76,10 +75,6 @@ export class AntigravityCliAdapter implements AgentPort {
     input: AgentRunInput,
     onEvent?: (event: AgentEvent) => void,
   ): Promise<AgentRunOutput> {
-    if (!fsSync.existsSync(input.workspaceDir)) {
-      throw new AgentExecutionError(`Workspace directory does not exist: ${input.workspaceDir}`);
-    }
-
     const binaryPath = resolveAgyBinary(this.options.agyPath);
     const args = buildAgyArgs(input);
     const startedAt = Date.now();
@@ -92,172 +87,81 @@ export class AntigravityCliAdapter implements AgentPort {
       ...(input.agyHome ? { agyHome: input.agyHome } : {}),
     });
 
-    const childEnv: NodeJS.ProcessEnv = {
-      ...process.env,
-      NO_BROWSER: "1",
-      ...(input.agyHome
-        ? {
-            HOME: input.agyHome,
-            USERPROFILE: input.agyHome,
-          }
-        : {}),
-    };
-
-    // shortcut: Windows .cmd/.bat shims throw EINVAL with shell:false on Node 22+; native .exe uses shell:false.
-    const useShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(binaryPath);
-
-    return new Promise<AgentRunOutput>((resolve, reject) => {
-      const child = spawn(binaryPath, args, {
-        cwd: input.workspaceDir,
-        shell: useShell,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: childEnv,
-      });
-
-      const parser = new AntigravityStreamParser();
-      let stderr = "";
-      let settled = false;
-
-      const finishWithError = (err: Error) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(err);
-      };
-
-      const terminateChild = () => {
-        if (child.killed) return;
-        if (process.platform === "win32" && child.pid) {
-          spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-            windowsHide: true,
-            stdio: "ignore",
-          });
-        } else {
-          child.kill("SIGTERM");
-        }
-      };
-
-      const onAbort = () => {
-        this.logger.warn("Aborting agy turn");
-        terminateChild();
-        finishWithError(new AgentExecutionError("Agent turn was cancelled."));
-      };
-
-      const timeoutTimer =
-        this.timeoutMs > 0
-          ? setTimeout(() => {
-              this.logger.warn("agy turn timed out", { timeoutMs: this.timeoutMs });
-              terminateChild();
-              finishWithError(
-                new AgentExecutionError(`Antigravity CLI timed out after ${this.timeoutMs}ms.`),
-              );
-            }, this.timeoutMs)
-          : null;
-
-      const cleanup = () => {
-        if (timeoutTimer) clearTimeout(timeoutTimer);
-        input.signal?.removeEventListener("abort", onAbort);
-      };
-
-      if (input.signal?.aborted) {
-        onAbort();
-        return;
-      }
-      input.signal?.addEventListener("abort", onAbort, { once: true });
-
-      child.stdout.on("data", (chunk: Buffer) => {
-        parser.push(chunk.toString("utf8"), onEvent);
-      });
-
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString("utf8");
-      });
-
-      child.on("error", (err) => {
-        this.logger.error("Failed to spawn agy", { error: err.message });
-        finishWithError(new AgentExecutionError(`Failed to spawn agy: ${err.message}`));
-      });
-
-      child.on("close", (code) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-
-        const durationMs = Date.now() - startedAt;
-        const parsed = parser.finish(onEvent);
-        const combinedDiagnostic = [parsed.errorMessage, stderr].filter(Boolean).join("\n").trim();
-
-        if (stderr.trim()) {
-          this.logger.debug("agy stderr output", { stderr: stderr.trim() });
-        }
-
-        if (code !== 0 || parsed.status === "ERROR") {
-          this.logger.warn("agy turn failed", {
-            code,
-            durationMs,
-            status: parsed.status,
-            diagnostic: combinedDiagnostic,
-          });
-          const classified = classifyAntigravityError(combinedDiagnostic || parsed.text);
-          if (classified.kind === "auth") {
-            reject(new AgentAuthRequiredError(combinedDiagnostic || undefined));
-            return;
-          }
-          if (classified.kind === "unrecoverable_session") {
-            reject(
-              new AgentSessionUnrecoverableError(
-                combinedDiagnostic || "Conversation cannot be resumed.",
-              ),
-            );
-            return;
-          }
-          if (classified.kind === "rate_limit") {
-            reject(
-              new AgentRateLimitError(
-                combinedDiagnostic || "Antigravity rate limit reached.",
-                classified.retryAfter,
-              ),
-            );
-            return;
-          }
-
-          reject(
-            new AgentExecutionError(
-              combinedDiagnostic || `agy exited with code ${code ?? "unknown"}.`,
-              code,
-            ),
-          );
-          return;
-        }
-
-        const conversationId = parsed.conversationId ?? input.conversationId ?? "";
-        if (!conversationId) {
-          this.logger.error("agy completed without conversation_id", { durationMs });
-          reject(
-            new AgentExecutionError(
-              "agy completed without returning a conversation_id in stream-json output.",
-              code,
-            ),
-          );
-          return;
-        }
-
-        this.logger.info("agy turn completed", {
-          conversationId,
-          durationMs,
-          outputChars: parsed.text.length,
-          deniedActions: parsed.deniedActions.length,
-          usage: parsed.usage,
-        });
-
-        resolve({
-          conversationId,
-          text: parsed.text,
-          ...(parsed.deniedActions.length > 0 ? { deniedActions: parsed.deniedActions } : {}),
-          ...(parsed.usage ? { usage: parsed.usage } : {}),
-        });
-      });
+    const parser = new AntigravityStreamParser();
+    const { exitCode, stderr } = await runCliProcess({
+      binaryPath,
+      args,
+      cwd: input.workspaceDir,
+      env: {
+        ...process.env,
+        NO_BROWSER: "1",
+        ...(input.agyHome ? { HOME: input.agyHome, USERPROFILE: input.agyHome } : {}),
+      },
+      timeoutMs: this.timeoutMs,
+      signal: input.signal,
+      logger: this.logger,
+      label: "agy",
+      onStdoutChunk: (chunk) => parser.push(chunk, onEvent),
     });
+
+    const durationMs = Date.now() - startedAt;
+    const parsed = parser.finish(onEvent);
+    const combinedDiagnostic = [parsed.errorMessage, stderr].filter(Boolean).join("\n").trim();
+
+    if (stderr.trim()) {
+      this.logger.debug("agy stderr output", { stderr: stderr.trim() });
+    }
+
+    if (exitCode !== 0 || parsed.status === "ERROR") {
+      this.logger.warn("agy turn failed", {
+        code: exitCode,
+        durationMs,
+        status: parsed.status,
+        diagnostic: combinedDiagnostic,
+      });
+      const classified = classifyAntigravityError(combinedDiagnostic || parsed.text);
+      if (classified.kind === "auth") {
+        throw new AgentAuthRequiredError(combinedDiagnostic || undefined);
+      }
+      if (classified.kind === "unrecoverable_session") {
+        throw new AgentSessionUnrecoverableError(
+          combinedDiagnostic || "Conversation cannot be resumed.",
+        );
+      }
+      if (classified.kind === "rate_limit") {
+        throw new AgentRateLimitError(
+          combinedDiagnostic || "Antigravity rate limit reached.",
+          classified.retryAfter,
+        );
+      }
+      throw new AgentExecutionError(
+        combinedDiagnostic || `agy exited with code ${exitCode ?? "unknown"}.`,
+        exitCode,
+      );
+    }
+
+    const conversationId = parsed.conversationId ?? input.conversationId ?? "";
+    if (!conversationId) {
+      this.logger.error("agy completed without conversation_id", { durationMs });
+      throw new AgentExecutionError(
+        "agy completed without returning a conversation_id in stream-json output.",
+        exitCode,
+      );
+    }
+
+    this.logger.info("agy turn completed", {
+      conversationId,
+      durationMs,
+      outputChars: parsed.text.length,
+      deniedActions: parsed.deniedActions.length,
+      usage: parsed.usage,
+    });
+
+    return {
+      conversationId,
+      text: parsed.text,
+      ...(parsed.deniedActions.length > 0 ? { deniedActions: parsed.deniedActions } : {}),
+      ...(parsed.usage ? { usage: parsed.usage } : {}),
+    };
   }
 }

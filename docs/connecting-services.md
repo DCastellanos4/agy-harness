@@ -2,6 +2,8 @@
 
 All remote channels use outbound connections (long-polling, Gateway WebSocket, or IMAP IDLE + SMTP), so you never need to expose ports, configure reverse proxies, or register public webhooks.
 
+> **Fastest way to configure `.env`:** Run `npm run setup` for an interactive wizard (including automatic Telegram user ID capture when you send `/start`).
+
 ---
 
 ## 1. Telegram (`grammy` long-polling)

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { chunkTelegramMessage } from "../../src/adapters/inbound/telegram/chunking.js";
+import { chunkText } from "../../src/adapters/inbound/shared/chunking.js";
 import {
   formatTelegramThreadId,
   parseTelegramThreadId,
@@ -15,7 +15,7 @@ import {
 describe("Telegram helpers", () => {
   it("splits long messages into chunks under max length", () => {
     const paragraph = "Hello world line.\n".repeat(300);
-    const chunks = chunkTelegramMessage(paragraph, 4096);
+    const chunks = chunkText(paragraph, 4096);
 
     expect(chunks.length).toBeGreaterThan(1);
     for (const chunk of chunks) {

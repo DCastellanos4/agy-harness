@@ -1,13 +1,17 @@
 {
   "name": "agy-harness",
   "version": "0.1.0",
-  "description": "Lightweight hexagonal AI agent harness for Google Antigravity (agy) with bidirectional channel adapters.",
+  "description": "Lightweight hexagonal AI agent harness for Google Antigravity (agy) and OpenCode with bidirectional channel adapters.",
   "type": "module",
   "license": "MIT",
+  "bin": {
+    "agy-harness": "dist/main.js"
+  },
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
+    "setup": "tsx src/cli/setup.ts",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
     "start:yolo": "node dist/main.js --yolo",

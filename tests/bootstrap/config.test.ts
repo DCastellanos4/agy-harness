@@ -30,4 +30,11 @@ describe("loadConfig CLI flags", () => {
     expect(cfg.discordBotToken).toBe("disc-tok");
     expect(cfg.discordAllowlist).toEqual(["111", "222"]);
   });
+
+  it("selects agent engine via AGENT_ENGINE or --agent=<name>", () => {
+    expect(loadConfig({}).agentEngine).toBe("agy");
+    expect(loadConfig({ AGENT_ENGINE: "opencode" }).agentEngine).toBe("opencode");
+    expect(loadConfig({ AGENT_ENGINE: "agy" }, ["--agent=opencode"]).agentEngine).toBe("opencode");
+    expect(() => loadConfig({ AGENT_ENGINE: "unknown" })).toThrow(/Invalid AGENT_ENGINE/);
+  });
 });

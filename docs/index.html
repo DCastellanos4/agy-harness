@@ -61,9 +61,9 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
 <h2><span class="n">Entry 01</span>Numbers</h2>
 <pre class="stats">
    4  inbound channels (Telegram, Discord, Gmail, CLI REPL)
+   2  agent engines (Antigravity CLI, OpenCode CLI)
    9  slash commands (/help, /status, /mode, /model, /workspace, /new, /session, /cron, /cancel)
-  12  test files (44 automated tests via Vitest)
- ~4.2k lines of TypeScript across 33 files in src/
+  13  test files (48 automated tests via Vitest)
 </pre>
 
 <h2><span class="n">Entry 02</span>In use <span class="dim">(illustrative)</span></h2>
@@ -103,7 +103,7 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
                     [ HarnessService ]      (ThreadQueue + RateLimit + Recovery)
                        /      |      \
                       v       v       v
-         CommandRouter   CronScheduler   AntigravityCliAdapter (agy --print)
+         CommandRouter   CronScheduler   AgentPort (agy / opencode)
                               |                       |
                               v                       v
                        data/crons.json       data/sessions.json
@@ -115,7 +115,7 @@ footer{margin-top:3.5em;color:var(--ash);font-size:15px;border-top:2px solid var
 </ul>
 
 <h2><span class="n">Entry 04</span>Install &amp; Connect Services</h2>
-<p>Requires <b>Node.js 24+</b> and an authenticated Google Antigravity CLI (<code>agy</code>). Clone, install dependencies, and create your local <code>.env</code> (leave any unused channel's token blank to keep it disabled):</p>
+<p>Requires <b>Node.js 24+</b> and an authenticated Google Antigravity CLI (<code>agy</code>) or OpenCode CLI (<code>opencode</code>). Run <code>npm run setup</code> for interactive configuration, or copy <code>.env.example</code> manually:</p>
 <pre class="code"><code>git clone https://github.com/DCastellanos4/agy-harness.git
 cd agy-harness
 npm install
@@ -220,6 +220,9 @@ ALLOWLIST_GMAIL=you@gmail.com</code></pre>
 <h2><span class="n">Entry 08</span>Links</h2>
 <ul>
   <li><a href="https://github.com/DCastellanos4/agy-harness">Source code on GitHub</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/CONTRIBUTING.md">Contributing &amp; adding adapters</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/SECURITY.md">Security policy</a></li>
+  <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/CHANGELOG.md">Changelog</a></li>
   <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/.env.example">.env.example template</a></li>
   <li><a href="https://github.com/DCastellanos4/agy-harness/blob/main/users.example.json">users.example.json template</a></li>
 </ul>

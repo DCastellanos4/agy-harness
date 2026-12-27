@@ -5,13 +5,14 @@
 <p align="center"><em>Your Antigravity CLI, from any chat.</em></p>
 
 <p align="center">
+  <a href="https://github.com/DCastellanos4/agy-harness/actions/workflows/ci.yml"><img src="https://github.com/DCastellanos4/agy-harness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-green.svg" alt="Node.js 24+"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-ESM-3178C6.svg" alt="TypeScript ESM"></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/Tests-44%20automated-brightgreen.svg" alt="44 automated tests"></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/Tests-48%20automated-brightgreen.svg" alt="48 automated tests"></a>
 </p>
 
-**agy-harness** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using the **Google Antigravity (`agy`) CLI** as its execution engine.
+**agy-harness** is a self-hosted, bidirectional AI agent harness built with **Hexagonal Architecture (Ports & Adapters)** in TypeScript (Node 24+), using **Google Antigravity (`agy`)** or **OpenCode (`opencode`)** as its local execution engine.
 
 Message your local Antigravity workspace from **Telegram**, **Discord**, **Gmail (IMAP/SMTP)**, or the **CLI REPL**, and receive replies strictly in the **exact originating channel and thread**—with persistent `conversationId` continuity, per-user sandboxing, multi-line slash commands, built-in `/cron` scheduling, rotating redacted logs, and cross-platform background daemon auto-start.
 
@@ -40,6 +41,7 @@ flowchart LR
 
     subgraph Outbound["Outbound Driven Adapters"]
         AGY["AntigravityCliAdapter<br/>(agy --print --output-format stream-json)"]
+        OC["OpenCodeCliAdapter<br/>(opencode run --format json)"]
         AUTH["EnvAllowlistPolicy<br/>(fail-closed users.json / .env)"]
         STORE["JsonSessionStore<br/>(atomic data/sessions.json)"]
         LOG["StructuredLogger<br/>(rotating, token-redacted)"]
@@ -54,8 +56,16 @@ flowchart LR
     HS --> AUTH
     HS --> STORE
     HS --> AGY
+    HS --> OC
     HS --> LOG
 ```
+
+## Why agy-harness?
+
+- **Small & auditable:** Strict hexagonal core (`src/core/`) with zero vendor SDK dependencies—easy to audit before giving an AI shell/file access to your machine.
+- **Swappable agent engine (`AgentPort`):** Run **Antigravity (`agy`)** or **OpenCode (`opencode`)** behind the same port (`AGENT_ENGINE=agy|opencode` or `--agent=opencode`).
+- **Real multi-tenant isolation:** Separate family/team users in `users.json` with isolated workspaces, allowed execution modes, and optional `agyHome` profiles.
+- **Zero open ports:** All channels connect outbound (polling, Gateway WebSocket, IMAP IDLE + SMTP) with built-in `/cron` scheduling.
 
 ---
 
@@ -87,7 +97,7 @@ flowchart LR
 GitHub Actions (`.github/workflows/ci.yml`) runs on both `ubuntu-latest` and `windows-latest` for every push and pull request to `main`/`master`, verifying:
 1. `npm run typecheck` (`tsc --noEmit`)
 2. `npm run build` (`tsc`)
-3. `npm test` (`vitest run` across 12 test suites / 44 automated tests)
+3. `npm test` (`vitest run` across 13 test suites / 48 automated tests)
 
 ---
 
@@ -104,14 +114,21 @@ cd agy-harness
 npm install
 ```
 
-### 3. Configuration
-Copy the environment template (never commit `.env` or `users.json`):
+### 3. Configuration (Interactive Wizard or Manual `.env`)
+Run the interactive setup wizard (includes automatic Telegram user ID detection):
+```bash
+npm run setup
+```
+
+Or copy `.env.example` manually (never commit `.env` or `users.json`):
 ```bash
 cp .env.example .env
 ```
 
-Configure the channels you want to enable in `.env` (see [docs/connecting-services.md](docs/connecting-services.md) for step-by-step setup):
+Configure the engine and channels you want to enable in `.env` (see [docs/connecting-services.md](docs/connecting-services.md) for step-by-step setup):
 ```ini
+# Agent engine: agy | opencode
+AGENT_ENGINE=agy
 # Default mode (bypass = --dangerously-skip-permissions; users can switch via /mode)
 AGY_DEFAULT_MODE=bypass
 DEFAULT_WORKSPACE=/path/to/your/workspace
@@ -148,7 +165,18 @@ npm run daemon:logs    # tail rotating daemon logs
 npm run daemon:stop    # stop background daemon
 ```
 
+### 6. Docker (Optional)
+```bash
+docker compose up -d --build
+```
+
 ---
+
+## Contributing, Security & Changelog
+
+- [Contributing Guide](CONTRIBUTING.md) — Add a new `ChannelPort` or `AgentPort` adapter in 15 minutes
+- [Security Policy](SECURITY.md) — Fail-closed auth, workspace sandboxing, and vulnerability reporting
+- [Changelog](CHANGELOG.md) — Release notes
 
 ## License
 
