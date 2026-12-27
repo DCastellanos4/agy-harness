@@ -7,12 +7,13 @@ export const MAX_INBOUND_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const sanitizeAttachmentName = sanitizePathSegment;
 export { pruneOldAttachments };
 
-/** Fetches a remote attachment with strict byte-size limits before buffering in memory. */
+/** Fetches a remote attachment with strict byte-size and timeout limits before buffering in memory. */
 export async function fetchBoundedBytes(
   url: string,
   maxBytes = MAX_INBOUND_ATTACHMENT_BYTES,
+  timeoutMs = 30_000,
 ): Promise<Buffer> {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) {
     throw new Error(`Attachment download failed with HTTP ${res.status}`);
   }

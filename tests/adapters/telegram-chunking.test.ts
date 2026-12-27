@@ -1,13 +1,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chunkText } from "../../src/adapters/inbound/shared/chunking.js";
 import {
   formatTelegramThreadId,
   parseTelegramThreadId,
 } from "../../src/adapters/inbound/telegram/telegram-adapter.js";
 import {
+  fetchBoundedBytes,
   pruneOldAttachments,
   sanitizeAttachmentName,
 } from "../../src/adapters/inbound/shared/attachments.js";
@@ -57,6 +58,23 @@ describe("Telegram helpers", () => {
       await expect(fs.stat(freshFile)).resolves.toBeDefined();
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("passes an AbortSignal timeout and enforces byte bounds in fetchBoundedBytes", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-length": "3" },
+      }),
+    );
+    try {
+      const bytes = await fetchBoundedBytes("https://example.com/file.bin", 10, 5_000);
+      expect(bytes).toEqual(Buffer.from([1, 2, 3]));
+      const opts = fetchSpy.mock.calls[0]?.[1];
+      expect(opts?.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

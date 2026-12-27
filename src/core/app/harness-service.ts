@@ -141,7 +141,22 @@ export class HarnessService {
     }
 
     // Download/resolve inbound attachments only after sender authorization & rate limits pass.
-    const rawText = message.resolveText ? await message.resolveText() : message.text;
+    let rawText: string | null;
+    try {
+      rawText = message.resolveText ? await message.resolveText() : message.text;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      this.logger.warn("Failed resolving inbound message", {
+        principalId: principal.id,
+        channel: message.target.channel,
+        error: detail,
+      });
+      await channel.sendMessage(message.target, {
+        text: `Failed to process inbound attachment: ${detail}`,
+        parseMode: "plain",
+      });
+      return;
+    }
     const text = (rawText ?? "").trim();
     if (!text) {
       return;

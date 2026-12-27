@@ -847,4 +847,37 @@ describe("HarnessService", () => {
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("replies with an error instead of silently dropping when resolveText fails", async () => {
+    const telegram = new MemoryChannel("telegram");
+    const harness = new HarnessService({
+      channels: [telegram],
+      agent: {
+        name: "mock-agy",
+        async run() {
+          throw new Error("should not run");
+        },
+      },
+      sessionStore: new MemorySessionStore(),
+      authPolicy: ALLOW_ALL_OWNER,
+      defaultExecutionMode: "accept-edits",
+      logger: createSilentLogger(),
+    });
+
+    await harness.handleMessage({
+      id: "m-err",
+      target: { channel: "telegram", threadId: "c1" },
+      senderId: "u1",
+      text: "",
+      resolveText: async () => {
+        throw new Error("Attachment exceeds maximum allowed size");
+      },
+      receivedAt: new Date(),
+    });
+
+    expect(telegram.sent).toHaveLength(1);
+    expect(telegram.sent[0]?.message.text).toContain(
+      "Failed to process inbound attachment: Attachment exceeds maximum allowed size",
+    );
+  });
 });

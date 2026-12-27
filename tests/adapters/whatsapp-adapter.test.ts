@@ -143,6 +143,14 @@ describe("WhatsAppAdapter", () => {
     expect((sock.sent[2]?.content as { image?: Buffer }).image).toBeInstanceOf(Buffer);
     expect((sock.sent[3]?.content as { fileName?: string }).fileName).toBe("notes.txt");
 
+    sock.sent.length = 0;
+    await adapter.sendMessage(
+      { channel: "whatsapp", threadId: "12345678@lid" },
+      { text: "", attachments: [{ path: imgFile }] },
+    );
+    expect(sock.sent).toHaveLength(1);
+    expect((sock.sent[0]?.content as { image?: Buffer }).image).toBeInstanceOf(Buffer);
+
     await adapter.stop();
     expect(sock.ended).toBe(true);
   });

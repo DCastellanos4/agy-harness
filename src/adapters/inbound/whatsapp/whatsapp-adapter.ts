@@ -128,9 +128,12 @@ export class WhatsAppAdapter implements ChannelPort {
       throw new Error("WhatsApp socket is not connected.");
     }
 
-    const chunks = chunkText(message.text, WHATSAPP_MAX_CHUNK_CHARS);
-    for (const chunk of chunks) {
-      await this.sock.sendMessage(target.threadId, { text: chunk });
+    const hasAttachments = (message.attachments?.length ?? 0) > 0;
+    if (message.text.trim() || !hasAttachments) {
+      const chunks = chunkText(message.text, WHATSAPP_MAX_CHUNK_CHARS);
+      for (const chunk of chunks) {
+        await this.sock.sendMessage(target.threadId, { text: chunk });
+      }
     }
 
     for (const attachment of message.attachments ?? []) {
