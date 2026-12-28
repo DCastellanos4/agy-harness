@@ -29,8 +29,8 @@ Message your local Antigravity workspace from **Telegram**, **Discord**, **Whats
       <br><sub>Multi-channel commands, per-user modes, <code>/cron</code>, and <code>[[send_file:...]]</code> replies</sub>
     </td>
     <td width="38%" align="center">
-      <img src="docs/assets/demo-telegram.jpg" alt="Real Telegram bot session running /start and /new" width="100%">
-      <br><sub>Live Telegram capture: <code>/start</code>, <code>/new</code>, and agent turn</sub>
+      <img src="docs/assets/demo-telegram.jpg" alt="Real Telegram bot session running /status and a system query" width="100%">
+      <br><sub>Live Telegram capture: <code>/status</code> and real host query</sub>
     </td>
   </tr>
 </table>
