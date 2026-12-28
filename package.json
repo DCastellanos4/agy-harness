@@ -4,6 +4,35 @@
   "description": "Lightweight hexagonal AI agent harness for Google Antigravity (agy) and OpenCode with bidirectional channel adapters.",
   "type": "module",
   "license": "MIT",
+  "author": "David Castellanos",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DCastellanos4/agy-harness.git"
+  },
+  "homepage": "https://dcastellanos4.github.io/agy-harness/",
+  "bugs": {
+    "url": "https://github.com/DCastellanos4/agy-harness/issues"
+  },
+  "keywords": [
+    "ai-agent",
+    "antigravity",
+    "opencode",
+    "telegram-bot",
+    "discord-bot",
+    "whatsapp",
+    "gmail",
+    "hexagonal-architecture",
+    "cli",
+    "daemon"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    ".env.example",
+    "users.example.json"
+  ],
   "bin": {
     "agy-harness": "dist/main.js"
   },

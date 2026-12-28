@@ -20,6 +20,23 @@ Message your local Antigravity workspace from **Telegram**, **Discord**, **Whats
 
 ---
 
+## Demo
+
+<table>
+  <tr>
+    <td width="62%" align="center">
+      <img src="docs/assets/demo.gif" alt="agy-harness multi-channel CLI, slash commands, and cron walkthrough" width="100%">
+      <br><sub>Multi-channel commands, per-user modes, <code>/cron</code>, and <code>[[send_file:...]]</code> replies</sub>
+    </td>
+    <td width="38%" align="center">
+      <img src="docs/assets/demo-telegram.jpg" alt="Real Telegram bot session running /start and /new" width="100%">
+      <br><sub>Live Telegram capture: <code>/start</code>, <code>/new</code>, and agent turn</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Architecture
 
 Hexagonal (ports & adapters): the core application service never depends on vendor SDKs or transport details. Inbound adapters normalize messages into one `IncomingMessage` contract; outbound ports reach the `agy` CLI, session/cron persistence, authorization policy, and structured logging through swappable adapters.
@@ -181,6 +198,7 @@ docker compose up -d --build
 ## Contributing, Security & Changelog
 
 - [Contributing Guide](CONTRIBUTING.md) — Add a new `ChannelPort` or `AgentPort` adapter in 15 minutes
+- [Code of Conduct](CODE_OF_CONDUCT.md) — Community standards
 - [Security Policy](SECURITY.md) — Fail-closed auth, workspace sandboxing, and vulnerability reporting
 - [Changelog](CHANGELOG.md) — Release notes
 
